@@ -1766,17 +1766,29 @@ abstract class AppLocalizations {
   /// **'Завантажити все'**
   String get downloadsAll;
 
-  /// Download sheet: pick a single episode
+  /// Download sheet: pick one or more episodes
   ///
   /// In uk, this message translates to:
-  /// **'Вибрати серію'**
-  String get downloadsPickEpisode;
+  /// **'Вибрати серії'**
+  String get downloadsPickEpisodes;
 
-  /// Download sheet: pick a single chapter
+  /// Download sheet: pick one or more chapters
   ///
   /// In uk, this message translates to:
-  /// **'Вибрати розділ'**
-  String get downloadsPickChapter;
+  /// **'Вибрати розділи'**
+  String get downloadsPickChapters;
+
+  /// Download sheet: continue from the picked episodes/chapters to the sources
+  ///
+  /// In uk, this message translates to:
+  /// **'Далі'**
+  String get downloadsNext;
+
+  /// Download sheet (desktop): Shift+click marks every episode/chapter between the last marked one and the clicked one
+  ///
+  /// In uk, this message translates to:
+  /// **'Shift + клік позначає всі елементи поміж'**
+  String get downloadsRangeHint;
 
   /// Download sheet: source list header
   ///

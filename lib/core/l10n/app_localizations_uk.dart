@@ -907,10 +907,16 @@ class AppLocalizationsUk extends AppLocalizations {
   String get downloadsAll => 'Завантажити все';
 
   @override
-  String get downloadsPickEpisode => 'Вибрати серію';
+  String get downloadsPickEpisodes => 'Вибрати серії';
 
   @override
-  String get downloadsPickChapter => 'Вибрати розділ';
+  String get downloadsPickChapters => 'Вибрати розділи';
+
+  @override
+  String get downloadsNext => 'Далі';
+
+  @override
+  String get downloadsRangeHint => 'Shift + клік позначає всі елементи поміж';
 
   @override
   String get downloadsChooseSource => 'Джерело для завантаження';

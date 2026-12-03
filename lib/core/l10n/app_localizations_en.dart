@@ -905,10 +905,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get downloadsAll => 'Download all';
 
   @override
-  String get downloadsPickEpisode => 'Choose an episode';
+  String get downloadsPickEpisodes => 'Choose episodes';
 
   @override
-  String get downloadsPickChapter => 'Choose a chapter';
+  String get downloadsPickChapters => 'Choose chapters';
+
+  @override
+  String get downloadsNext => 'Next';
+
+  @override
+  String get downloadsRangeHint => 'Shift + click marks everything in between';
 
   @override
   String get downloadsChooseSource => 'Source to download';

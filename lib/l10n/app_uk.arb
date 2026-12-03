@@ -1262,13 +1262,21 @@
   "@downloadsAll": {
     "description": "Download sheet: all items of the content"
   },
-  "downloadsPickEpisode": "Вибрати серію",
-  "@downloadsPickEpisode": {
-    "description": "Download sheet: pick a single episode"
+  "downloadsPickEpisodes": "Вибрати серії",
+  "@downloadsPickEpisodes": {
+    "description": "Download sheet: pick one or more episodes"
   },
-  "downloadsPickChapter": "Вибрати розділ",
-  "@downloadsPickChapter": {
-    "description": "Download sheet: pick a single chapter"
+  "downloadsPickChapters": "Вибрати розділи",
+  "@downloadsPickChapters": {
+    "description": "Download sheet: pick one or more chapters"
+  },
+  "downloadsNext": "Далі",
+  "@downloadsNext": {
+    "description": "Download sheet: continue from the picked episodes/chapters to the sources"
+  },
+  "downloadsRangeHint": "Shift + клік позначає всі елементи поміж",
+  "@downloadsRangeHint": {
+    "description": "Download sheet (desktop): Shift+click marks every episode/chapter between the last marked one and the clicked one"
   },
   "downloadsChooseSource": "Джерело для завантаження",
   "@downloadsChooseSource": {

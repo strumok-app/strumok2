@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:content_suppliers_api/content_suppliers_api.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/widgets/refresh_sources_button.dart';
 import '../../../app/widgets/side_sheet.dart';
 import '../../../app/widgets/state_views.dart';
 import '../../../core/localization.dart';
+import '../../../core/platform/device_class.dart';
 import '../../collection/presentation/collection_providers.dart';
 import '../../details/presentation/details_providers.dart';
 import '../../details/presentation/media_items_list.dart';
@@ -24,7 +27,8 @@ Future<void> showDownloadSheet(BuildContext context, ContentDetails details) => 
   builder: (_) => DownloadSheet(details: details),
 );
 
-/// What to download (spec-08 §8.1–8.2): everything, a season/volume or one item; then the source(s) in priority order.
+/// What to download (spec-08 §8.1–8.2): everything, a season/volume or any picked items; then the source(s) in
+/// priority order.
 /// A group of items downloads one at a time in order; each item gets a preferred source, falling back by language.
 class DownloadSheet extends ConsumerStatefulWidget {
   final ContentDetails details;
@@ -41,6 +45,12 @@ class _DownloadSheetState extends ConsumerState<DownloadSheet> {
 
   /// Root row to focus when coming back to the root.
   _Step? _returnedFrom;
+
+  /// Item numbers marked in the item picker; kept when coming back from the sources.
+  final _marked = <int>{};
+
+  /// Index of the last toggled item: the start of a Shift+click range.
+  int? _anchor;
 
   ContentDetails get _details => widget.details;
 
@@ -91,15 +101,8 @@ class _DownloadSheetState extends ConsumerState<DownloadSheet> {
           body = _sections(items);
           title = _isManga ? l10n.downloadsPickVolume : l10n.downloadsPickSeason;
         case _Step.items:
-          final collection = ref.watch(collectionItemProvider(_details.supplier, _details.id));
-          body = MediaItemsList(
-            items: items,
-            mediaType: _details.mediaType,
-            positions: collection?.positions ?? const {},
-            currentItem: collection?.currentItem,
-            onSelected: (item) => _select([item]),
-          );
-          title = _isManga ? l10n.downloadsPickChapter : l10n.downloadsPickEpisode;
+          body = _itemPicker(items);
+          title = _isManga ? l10n.downloadsPickChapters : l10n.downloadsPickEpisodes;
       }
     }
     return PopScope(
@@ -153,11 +156,89 @@ class _DownloadSheetState extends ConsumerState<DownloadSheet> {
           key: const ValueKey('download-pick'),
           autofocus: _returnedFrom == _Step.items,
           leading: const Icon(Icons.format_list_bulleted),
-          title: Text(_isManga ? l10n.downloadsPickChapter : l10n.downloadsPickEpisode),
+          title: Text(_isManga ? l10n.downloadsPickChapters : l10n.downloadsPickEpisodes),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => _open(_Step.items),
         ),
       ],
+    );
+  }
+
+  /// Toggles [item]; with Shift held, marks every item from the last toggled one up to [item] (across sections).
+  void _mark(List<ContentMediaItem> items, ContentMediaItem item) => setState(() {
+    final index = items.indexOf(item);
+    final anchor = _anchor;
+    if (anchor != null && HardwareKeyboard.instance.isShiftPressed) {
+      _marked.addAll([for (final marked in items.sublist(min(anchor, index), max(anchor, index) + 1)) marked.number]);
+    } else if (!_marked.remove(item.number)) {
+      _marked.add(item.number);
+    }
+    _anchor = index;
+  });
+
+  /// Any number of items, marked one by one (or as a range on desktop), then confirmed with "Next".
+  Widget _itemPicker(List<ContentMediaItem> items) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final collection = ref.watch(collectionItemProvider(_details.supplier, _details.id));
+    final marked = [
+      for (final item in items)
+        if (_marked.contains(item.number)) item,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (ref.watch(deviceClassProvider) == DeviceClass.desktop)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(l10n.downloadsRangeHint, style: theme.textTheme.bodySmall),
+          ),
+        Expanded(
+          child: MediaItemsList(
+            items: items,
+            mediaType: _details.mediaType,
+            positions: collection?.positions ?? const {},
+            currentItem: collection?.currentItem,
+            onSelected: (item) => _mark(items, item),
+            trailing: (item) => _checkbox(items, item),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            spacing: 16,
+            children: [
+              Expanded(child: Text(_count(marked.length), style: theme.textTheme.bodyMedium)),
+              FilledButton.icon(
+                key: const ValueKey('download-picked'),
+                icon: const Icon(Icons.arrow_forward),
+                label: Text(l10n.downloadsNext),
+                onPressed: marked.isEmpty ? null : () => _select(marked),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Not focusable: on TV the tile itself toggles; with touch or a mouse the box is part of the tap target.
+  Widget _checkbox(List<ContentMediaItem> items, ContentMediaItem item) {
+    final checked = _marked.contains(item.number);
+    final colors = Theme.of(context).colorScheme;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _mark(items, item),
+      child: Semantics(
+        checked: checked,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Icon(
+            checked ? Icons.check_box : Icons.check_box_outline_blank,
+            color: checked ? colors.primary : colors.onSurfaceVariant,
+          ),
+        ),
+      ),
     );
   }
 
@@ -198,7 +279,6 @@ class _SourceListState extends ConsumerState<_SourceList> {
   final _pickedSubtitles = <String>[];
   List<SubtitleMediaItemSource> _subtitles = const [];
   Map<String, ContentLanguage?> _subtitleLanguages = const {};
-  var _subtitleInitialized = false;
 
   /// [refresh] loads the sources again instead of using the cached ones (retry, refresh button).
   Future<List<ContentMediaItemSource>> _load({bool refresh = false}) async {
@@ -212,15 +292,6 @@ class _SourceListState extends ConsumerState<_SourceList> {
     // Picks the refreshed list no longer offers would not resolve to a source.
     _picked.removeWhere((name) => !sources.any((source) => source.description == name && !isLocalSource(source)));
     _pickedSubtitles.removeWhere((name) => !_subtitleLanguages.containsKey(name));
-    if (!_subtitleInitialized) {
-      final preferred = ref
-          .read(collectionItemProvider(widget.details.supplier, widget.details.id))
-          ?.currentSubtitleName;
-      if (preferred != null && _subtitles.any((source) => source.description == preferred)) {
-        _pickedSubtitles.add(preferred);
-      }
-      _subtitleInitialized = true;
-    }
     return [
       for (final source in sources)
         if ((source is VideoMediaItemSource || source is MangaMediaItemSource) && !isLocalSource(source)) source,

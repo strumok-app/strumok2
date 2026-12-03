@@ -163,7 +163,13 @@ void main() {
     await tester.scrollUntilVisible(selectedSubtitle, 100, scrollable: find.byType(Scrollable).last);
     await tester.pumpAndSettle();
     expect(find.text('UA subs (Українська)'), findsOneWidget);
-    expect(tester.widget<ListTile>(selectedSubtitle).selected, isTrue);
+    expect(
+      tester.widget<ListTile>(selectedSubtitle).selected,
+      isFalse,
+      reason: 'the remembered subtitle is not preselected',
+    );
+    await tester.tap(selectedSubtitle);
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('download-start')));
     await settle(tester);
     // Asked once before the first download.
@@ -229,7 +235,23 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('download-pick')));
     await tester.pumpAndSettle();
+    final next = find.byKey(const ValueKey('download-picked'));
+    expect(tester.widget<FilledButton>(next).onPressed, isNull, reason: 'nothing marked yet');
+    // Marks an episode in each season, then unmarks the first one: only what stays marked is downloaded.
+    await tester.tap(find.byKey(const ValueKey('mediaItem-0')));
     await tester.tap(find.byKey(const ValueKey('mediaItem-1')));
+    await tester.pump();
+    await tester.tap(find.text('S2'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mediaItem-2')));
+    await tester.pump();
+    expect(find.text('3 серії'), findsOneWidget);
+    await tester.tap(find.text('S1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mediaItem-0')));
+    await tester.pump();
+    expect(find.text('2 серії'), findsOneWidget);
+    await tester.tap(next);
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('download-source-0')));
     await tester.pump();
@@ -238,7 +260,36 @@ void main() {
     expect(queue().tasks.map((t) => (t.id, t.request.sourceNames.join(', '))), [
       ('alpha_m1_2', 'A'),
       ('alpha_m1_1', 'A'),
-    ], reason: 'a single item downloads after explicit confirmation');
+    ], reason: 'picked items download after explicit confirmation; already queued ones are not duplicated');
+  });
+
+  testAppWidgets('details: Shift+click marks a range of episodes', (tester) async {
+    await start(tester, items: [for (var n = 0; n < 5; n++) episode(n)]);
+    await go(tester, AppRoutes.details('alpha', 'm1'));
+    await tester.tap(find.byKey(const Key('downloadButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('download-pick')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('mediaItem-1')));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.tap(find.byKey(const ValueKey('mediaItem-3')));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(find.text('3 серії'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('download-picked')));
+    await settle(tester);
+    // Back from the sources keeps the marks.
+    await tester.tap(find.byKey(const ValueKey('download-back')));
+    await tester.pumpAndSettle();
+    expect(find.text('3 серії'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('download-picked')));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('download-source-0')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('download-start')));
+    await settle(tester);
+    expect(queue().tasks.map((t) => t.id), ['alpha_m1_1', 'alpha_m1_2', 'alpha_m1_3']);
   });
 
   testAppWidgets('download sheet hides the subtitle panel when a video source has no subtitles', (tester) async {
@@ -625,6 +676,51 @@ void main() {
     await settle(tester);
     expect(queue().tasks.map((t) => t.request.sourceNames.join(', ')), ['A, B', 'A, B', 'A, B']);
     expect(queue().tasks.first.request.subtitleNames, ['UA subs', 'EN subs']);
+  });
+
+  testAppWidgets('TV: several episodes are marked with the D-pad only', (tester) async {
+    await start(tester, deviceClass: DeviceClass.tv, items: [for (var n = 0; n < 4; n++) episode(n)]);
+    await go(tester, AppRoutes.details('alpha', 'm1'));
+    await tester.tap(find.byKey(const Key('downloadButton')));
+    await tester.pumpAndSettle();
+
+    Key? focusedTile() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<ListTile>()?.key;
+    Key? focusedButton() =>
+        FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<FilledButton>()?.key;
+
+    // "Choose episodes" → mark the 1st and 3rd → "Next".
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await settle(tester);
+    expect(focusedTile(), const ValueKey('download-pick'));
+    for (final key in [
+      LogicalKeyboardKey.select,
+      LogicalKeyboardKey.select,
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.select,
+    ]) {
+      await tester.sendKeyEvent(key);
+      await settle(tester);
+    }
+    expect(find.text('2 серії'), findsOneWidget);
+    for (var i = 0; i < 5 && focusedButton() != const ValueKey('download-picked'); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(tester);
+    }
+    expect(focusedButton(), const ValueKey('download-picked'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(tester);
+
+    // First source → Download.
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(tester);
+    for (var i = 0; i < 10 && focusedButton() != const ValueKey('download-start'); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(tester);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(queue().tasks.map((t) => t.id), ['alpha_m1_0', 'alpha_m1_2']);
   });
 
   testAppWidgets('offline mode: downloaded manga pages are read from disk', (tester) async {

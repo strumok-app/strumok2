@@ -10,10 +10,11 @@ applyTo: 'lib/features/downloads/**'
 - One manager service (keepAlive provider) with a persistent queue (survives app restart; unfinished tasks resume).
 - **Parallel downloading**: global concurrency limit `maxConcurrent` (setting, default **3**, range 1–5).
   Different contents download in parallel up to the limit.
-- **Sequential download of TV shows**: "Download all" / "Download season" on a multi-item content enqueues its
+- **Sequential download of TV shows**: "Download all" / "Download season" / "Choose episodes" (any number of
+  episodes marked one by one; on desktop Shift+click marks a range) on a multi-item content enqueues its
   episodes as one **content group**. A group runs **at most one task at a time**, strictly in episode order
   (ascending item index); when an episode finishes (or fails after retries), the next one starts automatically.
-  Single-episode downloads of the same content join the same group.
+  Later downloads of the same content join the same group.
 - Scheduler picks the next runnable task: FIFO across groups, respecting the global limit and the
   one-per-group rule. Covered by unit tests (pure Dart, fake clock/transport).
 - Task states: `queued → started → completed | failed | canceled`; progress 0..1 and speed (bytes/s).
@@ -36,8 +37,8 @@ applyTo: 'lib/features/downloads/**'
 
 The user picks the source in a dialog (sources list of the first selected item, icon per kind) and explicitly
 chooses `None` or one or more subtitle tracks in priority order. At most one subtitle is downloaded alongside
-each video. The collection's remembered subtitle is preselected only when it is available; changing the download
-choice does not modify the collection preference. For each item, try the preferred descriptions in priority order,
+each video. No subtitle is preselected (not even the collection's remembered one); the download choice does not
+modify the collection preference. For each item, try the preferred descriptions in priority order,
 then the known languages in priority order. If a language is unknown, do not substitute another subtitle for that
 preference; if no match exists, download the video without subtitles. Source lists show the supplied language
 alongside the description when known; the description alone remains the identity and file name.
