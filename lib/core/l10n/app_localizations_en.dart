@@ -875,6 +875,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readerPreviousChapter => 'Previous chapter';
 
   @override
+  String get readerShortcutPages => 'Previous / next page';
+
+  @override
+  String get readerShortcutScroll => 'Scroll up / down';
+
+  @override
+  String get readerShortcutChapters => 'Previous / next chapter';
+
+  @override
+  String get readerShortcutControls => 'Show / hide controls';
+
+  @override
+  String get readerShortcutEscape => 'Leave full screen, hide controls or close the reader';
+
+  @override
   String get commonDelete => 'Delete';
 
   @override

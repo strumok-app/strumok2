@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../../app/widgets/keyboard_shortcuts.dart';
 import '../../../../../core/localization.dart';
 import '../../../data/pip/pip.dart';
 import '../../../data/video_backend.dart';
@@ -80,24 +81,13 @@ class _DesktopControlsState extends ConsumerState<DesktopControls> {
     if (_showShortcuts != value) setState(() => _showShortcuts = value);
   }
 
-  static final _modifiers = {
-    LogicalKeyboardKey.shiftLeft,
-    LogicalKeyboardKey.shiftRight,
-    LogicalKeyboardKey.controlLeft,
-    LogicalKeyboardKey.controlRight,
-    LogicalKeyboardKey.altLeft,
-    LogicalKeyboardKey.altRight,
-    LogicalKeyboardKey.metaLeft,
-    LogicalKeyboardKey.metaRight,
-  };
-
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final repeat = event is KeyRepeatEvent;
     if (_showShortcuts) {
       // Any key closes the overlay and is swallowed (so Esc does not also leave the player); Shift alone is the
       // first half of `?`.
-      if (!_modifiers.contains(event.logicalKey) && !repeat) _setShortcuts(false);
+      if (!shortcutModifierKeys.contains(event.logicalKey) && !repeat) _setShortcuts(false);
       return KeyEventResult.handled;
     }
     final shift = HardwareKeyboard.instance.isShiftPressed;
@@ -277,7 +267,8 @@ class _DesktopControlsState extends ConsumerState<DesktopControls> {
                 ),
               ),
               if (session.failure != null) PlayerFailureView(session: session),
-              if (_showShortcuts) ShortcutsOverlay(session: session, onClose: () => _setShortcuts(false)),
+              if (_showShortcuts)
+                ShortcutsOverlay(entries: desktopShortcuts(l10n, session), onClose: () => _setShortcuts(false)),
             ],
           ),
         ),

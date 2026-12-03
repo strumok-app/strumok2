@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../app/widgets/keyboard_shortcuts.dart';
 import '../../../../app/widgets/refresh_sources_button.dart';
 import '../../../../app/widgets/side_sheet.dart';
 import '../../../../core/localization.dart';
@@ -333,10 +334,6 @@ class PlayerTimeLabel extends StatelessWidget {
     ),
   );
 }
-
-/// Tooltip text with the keyboard shortcut, e.g. `Next (])`; the plain label when there is no shortcut.
-String tooltipWithShortcut(BuildContext context, String label, String? shortcut) =>
-    shortcut == null ? label : context.l10n.playerShortcutHint(label, shortcut);
 
 class PlayPauseButton extends StatelessWidget {
   final ValueListenable<PlaybackStatus> status;

@@ -877,6 +877,21 @@ class AppLocalizationsUk extends AppLocalizations {
   String get readerPreviousChapter => 'Попередній розділ';
 
   @override
+  String get readerShortcutPages => 'Попередня / наступна сторінка';
+
+  @override
+  String get readerShortcutScroll => 'Прокрутити вгору / вниз';
+
+  @override
+  String get readerShortcutChapters => 'Попередній / наступний розділ';
+
+  @override
+  String get readerShortcutControls => 'Показати / сховати панелі';
+
+  @override
+  String get readerShortcutEscape => 'Вийти з повного екрана, сховати панелі або закрити читалку';
+
+  @override
   String get commonDelete => 'Видалити';
 
   @override

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../app/widgets/keyboard_shortcuts.dart';
 import '../../../../app/widgets/side_sheet.dart';
 import '../../../../app/widgets/stepper_tile.dart';
 import '../../../../core/localization.dart';

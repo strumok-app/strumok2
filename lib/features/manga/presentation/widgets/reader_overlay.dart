@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../app/widgets/keyboard_shortcuts.dart';
 import '../../../../app/widgets/refresh_sources_button.dart';
 import '../../../../app/widgets/side_sheet.dart';
 import '../../../../core/localization.dart';
@@ -15,6 +16,7 @@ import '../../../downloads/presentation/widgets/download_widgets.dart';
 import '../../domain/manga_reader_preferences.dart';
 import '../../domain/manga_reader_state.dart';
 import '../manga_reader_settings.dart';
+import 'reader_shortcuts.dart';
 
 /// Back, content and chapter titles, translation / chapters / settings actions.
 class ReaderTopBar extends StatelessWidget {
@@ -22,6 +24,16 @@ class ReaderTopBar extends StatelessWidget {
 
   /// TV leaves it out: the remote's Back key hides the controls, then exits.
   final bool back;
+
+  /// Desktop only: the window full screen toggle (null hides it).
+  final VoidCallback? onToggleFullscreen;
+  final bool fullscreen;
+
+  /// Desktop only: opens the keyboard shortcuts overlay (null hides the button).
+  final VoidCallback? onShowShortcuts;
+
+  /// Desktop: tooltips name the keyboard shortcut.
+  final bool shortcutHints;
   final ValueChanged<int> onSelectChapter;
   final ValueChanged<int> onSelectSource;
   final VoidCallback onRefreshSources;
@@ -30,6 +42,10 @@ class ReaderTopBar extends StatelessWidget {
     super.key,
     required this.state,
     required this.back,
+    this.onToggleFullscreen,
+    this.fullscreen = false,
+    this.onShowShortcuts,
+    this.shortcutHints = false,
     required this.onSelectChapter,
     required this.onSelectSource,
     required this.onRefreshSources,
@@ -40,6 +56,7 @@ class ReaderTopBar extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final chapter = state.item?.title;
+    String tooltip(String label, String key) => tooltipWithShortcut(context, label, shortcutHints ? key : null);
     return _Bar(
       top: true,
       child: Padding(
@@ -61,22 +78,36 @@ class ReaderTopBar extends StatelessWidget {
             if (state.sources.isNotEmpty)
               IconButton(
                 key: const Key('readerTranslationButton'),
-                tooltip: l10n.readerTranslation,
+                tooltip: tooltip(l10n.readerTranslation, ReaderKeys.translation),
                 onPressed: () => showReaderSources(context, state, onSelectSource, onRefreshSources),
                 icon: const Icon(Icons.translate),
               ),
             IconButton(
               key: const Key('readerSettingsButton'),
-              tooltip: l10n.readerSettings,
+              tooltip: tooltip(l10n.readerSettings, ReaderKeys.settings),
               onPressed: () => showReaderSettings(context),
               icon: const Icon(Icons.settings_outlined),
             ),
             if (state.items.length > 1)
               IconButton(
                 key: const Key('readerChaptersButton'),
-                tooltip: l10n.detailsChapters,
+                tooltip: tooltip(l10n.detailsChapters, ReaderKeys.chapters),
                 onPressed: () => showReaderChapters(context, state, onSelectChapter),
                 icon: const Icon(Icons.format_list_bulleted),
+              ),
+            if (onShowShortcuts != null)
+              IconButton(
+                key: const Key('helpButton'),
+                tooltip: tooltip(l10n.playerKeybindings, ReaderKeys.help),
+                onPressed: onShowShortcuts,
+                icon: const Icon(Icons.help_outline),
+              ),
+            if (onToggleFullscreen != null)
+              IconButton(
+                key: const Key('readerFullscreenButton'),
+                tooltip: tooltip(fullscreen ? l10n.playerExitFullscreen : l10n.playerFullscreen, ReaderKeys.fullscreen),
+                onPressed: onToggleFullscreen,
+                icon: Icon(fullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
               ),
           ],
         ),
@@ -94,6 +125,9 @@ class ReaderBottomBar extends StatefulWidget {
   final VoidCallback onPreviousChapter;
   final VoidCallback onNextChapter;
 
+  /// Desktop: tooltips name the keyboard shortcut.
+  final bool shortcutHints;
+
   const ReaderBottomBar({
     super.key,
     required this.state,
@@ -102,6 +136,7 @@ class ReaderBottomBar extends StatefulWidget {
     required this.onJump,
     required this.onPreviousChapter,
     required this.onNextChapter,
+    this.shortcutHints = false,
   });
 
   @override
@@ -135,6 +170,7 @@ class _ReaderBottomBarState extends State<ReaderBottomBar> {
     final state = widget.state;
     final value = (_dragging ?? state.page.toDouble()).clamp(0, _last.toDouble()).toDouble();
     Widget flipped(IconData icon) => Transform.flip(flipX: widget.rightToLeft, child: Icon(icon));
+    String tooltip(String label, String key) => tooltipWithShortcut(context, label, widget.shortcutHints ? key : null);
 
     return _Bar(
       top: false,
@@ -147,7 +183,7 @@ class _ReaderBottomBarState extends State<ReaderBottomBar> {
             children: [
               IconButton(
                 key: const Key('readerPreviousChapter'),
-                tooltip: l10n.readerPreviousChapter,
+                tooltip: tooltip(l10n.readerPreviousChapter, ReaderKeys.previousChapter),
                 onPressed: state.hasPrevious ? widget.onPreviousChapter : null,
                 icon: flipped(Icons.skip_previous),
               ),
@@ -194,7 +230,7 @@ class _ReaderBottomBarState extends State<ReaderBottomBar> {
               ),
               IconButton(
                 key: const Key('readerNextChapter'),
-                tooltip: l10n.readerNextChapter,
+                tooltip: tooltip(l10n.readerNextChapter, ReaderKeys.nextChapter),
                 onPressed: state.hasNext ? widget.onNextChapter : null,
                 icon: flipped(Icons.skip_next),
               ),

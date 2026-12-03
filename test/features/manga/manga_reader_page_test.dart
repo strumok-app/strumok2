@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:strumok/app/router.dart';
 import 'package:strumok/app/widgets/side_sheet.dart';
 import 'package:strumok/core/platform/device_class.dart';
+import 'package:strumok/core/platform/window_fullscreen.dart';
 import 'package:strumok/core/storage/app_preferences.dart';
 import 'package:strumok/features/collection/domain/collection_item.dart';
 import 'package:strumok/features/collection/presentation/collection_providers.dart';
@@ -27,6 +28,7 @@ import 'package:strumok/features/manga/presentation/widgets/reader_zoom.dart';
 import 'package:strumok/features/suppliers/data/supplier_registry.dart';
 
 import '../../helpers/fake_manga.dart';
+import '../../helpers/fake_player.dart';
 import '../../helpers/test_app.dart';
 import '../../helpers/test_overrides.dart';
 
@@ -99,6 +101,7 @@ void main() {
     List<FakeMediaItem>? chapters,
     Set<String> failing = const {},
     int? item,
+    WindowFullscreen? windowFullscreen,
   }) async {
     images = FakePageImages(pageImage, failing: failing);
     final supplier = FakeSupplier(
@@ -110,6 +113,7 @@ void main() {
     container = await pumpApp(
       tester,
       deviceClass: deviceClass,
+      windowFullscreen: windowFullscreen,
       bundle: SupplierBundleReady(FakeBundle([supplier]), bundleInfo('4.0.0')),
       prefs: await createTestPreferences({AppPreferences.mangaReaderMode: mode.name}),
       extraOverrides: [mangaPageImagesProvider.overrideWithValue(images)],
@@ -380,6 +384,87 @@ void main() {
     expect(find.byType(MangaReaderPage), findsNothing);
   });
 
+  testAppWidgets('desktop: F and the top bar button toggle full screen; Esc and leaving restore the window', (
+    tester,
+  ) async {
+    final window = FakeWindowFullscreen();
+    await openReader(tester, windowFullscreen: window);
+    final router = container.read(routerProvider);
+
+    await press(tester, LogicalKeyboardKey.keyF);
+    expect(window.changes, [true]);
+
+    // Esc leaves full screen before hiding the controls or leaving the reader.
+    await press(tester, LogicalKeyboardKey.enter);
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(window.changes, [true, false]);
+    expect(controlsVisible(tester), isTrue);
+
+    await tester.tap(find.byKey(const Key('readerFullscreenButton')));
+    await tester.pumpAndSettle();
+    expect(window.changes, [true, false, true]);
+    expect(find.byIcon(Icons.fullscreen_exit), findsOneWidget);
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(MangaReaderPage), findsNothing);
+    expect(window.changes, [true, false, true, false]);
+  });
+
+  testAppWidgets('desktop: [ ] switch chapters; P, S and , open the side sheets', (tester) async {
+    await openReader(tester);
+    await press(tester, LogicalKeyboardKey.bracketRight);
+    expect(reader().itemIndex, 1);
+    await press(tester, LogicalKeyboardKey.bracketLeft);
+    expect(reader().itemIndex, 0);
+
+    for (final (key, title) in [
+      (LogicalKeyboardKey.keyP, 'Розділи'),
+      (LogicalKeyboardKey.keyS, 'Переклад'),
+      (LogicalKeyboardKey.comma, 'Налаштування читалки'),
+    ]) {
+      await press(tester, key);
+      expect(find.widgetWithText(SideSheet, title), findsOneWidget, reason: title);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(SideSheet), findsNothing);
+    }
+  });
+
+  testAppWidgets('desktop: H, ? and the help button show the shortcuts; any key closes them without acting', (
+    tester,
+  ) async {
+    await openReader(tester);
+    final router = container.read(routerProvider);
+    final overlay = find.byKey(const Key('shortcutsOverlay'));
+
+    await press(tester, LogicalKeyboardKey.keyH);
+    expect(overlay, findsOneWidget);
+    expect(find.text('Попередній / наступний розділ'), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(overlay, findsNothing);
+    expect(router.state.uri.path, '/manga/alpha/m1');
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.slash);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(overlay, findsOneWidget);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(overlay, findsNothing);
+    expect(reader().page, 0);
+
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(find.byTooltip('Налаштування читалки (,)'), findsOneWidget);
+    expect(find.byTooltip('Наступний розділ (])'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('helpButton')));
+    await tester.pumpAndSettle();
+    expect(overlay, findsOneWidget);
+    await tester.tap(overlay);
+    await tester.pumpAndSettle();
+    expect(overlay, findsNothing);
+  });
+
   testAppWidgets('TV: D-pad only; no back button in the top bar', (tester) async {
     await openReader(tester, deviceClass: DeviceClass.tv);
     await press(tester, LogicalKeyboardKey.arrowDown);
@@ -388,6 +473,9 @@ void main() {
     await press(tester, LogicalKeyboardKey.select);
     expect(controlsVisible(tester), isTrue);
     expect(find.byType(BackButton), findsNothing);
+    expect(find.byKey(const Key('readerFullscreenButton')), findsNothing);
+    expect(find.byKey(const Key('helpButton')), findsNothing);
+    expect(find.byTooltip('Налаштування читалки'), findsOneWidget);
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'readerSlider');
 
     // Up from the slider reaches the top bar actions.

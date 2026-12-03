@@ -1706,6 +1706,36 @@ abstract class AppLocalizations {
   /// **'Попередній розділ'**
   String get readerPreviousChapter;
 
+  /// Reader keyboard shortcuts list: keys that turn pages
+  ///
+  /// In uk, this message translates to:
+  /// **'Попередня / наступна сторінка'**
+  String get readerShortcutPages;
+
+  /// Reader keyboard shortcuts list: ↑/↓ scroll (a page when paged)
+  ///
+  /// In uk, this message translates to:
+  /// **'Прокрутити вгору / вниз'**
+  String get readerShortcutScroll;
+
+  /// Reader keyboard shortcuts list: keys that open the previous / next chapter
+  ///
+  /// In uk, this message translates to:
+  /// **'Попередній / наступний розділ'**
+  String get readerShortcutChapters;
+
+  /// Reader keyboard shortcuts list: Enter toggles the top and bottom bars
+  ///
+  /// In uk, this message translates to:
+  /// **'Показати / сховати панелі'**
+  String get readerShortcutControls;
+
+  /// Reader keyboard shortcuts list: what Esc does, in order
+  ///
+  /// In uk, this message translates to:
+  /// **'Вийти з повного екрана, сховати панелі або закрити читалку'**
+  String get readerShortcutEscape;
+
   /// Generic delete action
   ///
   /// In uk, this message translates to:

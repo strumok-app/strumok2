@@ -1222,6 +1222,26 @@
   "@readerPreviousChapter": {
     "description": "Reader: open the previous chapter"
   },
+  "readerShortcutPages": "Попередня / наступна сторінка",
+  "@readerShortcutPages": {
+    "description": "Reader keyboard shortcuts list: keys that turn pages"
+  },
+  "readerShortcutScroll": "Прокрутити вгору / вниз",
+  "@readerShortcutScroll": {
+    "description": "Reader keyboard shortcuts list: ↑/↓ scroll (a page when paged)"
+  },
+  "readerShortcutChapters": "Попередній / наступний розділ",
+  "@readerShortcutChapters": {
+    "description": "Reader keyboard shortcuts list: keys that open the previous / next chapter"
+  },
+  "readerShortcutControls": "Показати / сховати панелі",
+  "@readerShortcutControls": {
+    "description": "Reader keyboard shortcuts list: Enter toggles the top and bottom bars"
+  },
+  "readerShortcutEscape": "Вийти з повного екрана, сховати панелі або закрити читалку",
+  "@readerShortcutEscape": {
+    "description": "Reader keyboard shortcuts list: what Esc does, in order"
+  },
   "commonDelete": "Видалити",
   "@commonDelete": {
     "description": "Generic delete action"

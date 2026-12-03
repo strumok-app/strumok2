@@ -7,8 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme.dart';
 import '../../../app/theme_settings.dart';
+import '../../../app/widgets/keyboard_shortcuts.dart';
 import '../../../core/localization.dart';
 import '../../../core/platform/device_class.dart';
+import '../../../core/platform/window_fullscreen.dart';
 import '../data/manga_page_images.dart';
 import '../domain/manga_reader_preferences.dart';
 import '../domain/manga_reader_state.dart';
@@ -18,11 +20,14 @@ import 'widgets/long_strip_reader_view.dart';
 import 'widgets/manga_page_image.dart';
 import 'widgets/paged_reader_view.dart';
 import 'widgets/reader_overlay.dart';
+import 'widgets/reader_shortcuts.dart';
 import 'widgets/reader_view.dart';
 
 /// Full-screen manga reader (spec-07); outside the app shell. One adaptive layout: tap zones and gestures for touch
 /// and mouse, keys for keyboard and D-pad. OK/Enter or a tap in the middle toggles the controls; Back hides them,
-/// then leaves.
+/// then leaves. On desktop F (or the top bar button) toggles window full screen; Esc leaves it first, and so does
+/// closing the reader. Desktop also has the player's letter keys ([ ] chapters, P list, S translation, `,` settings)
+/// and a `?` shortcuts overlay.
 class MangaReaderPage extends ConsumerStatefulWidget {
   final String supplier;
   final String id;
@@ -51,7 +56,11 @@ class _MangaReaderPageState extends ConsumerState<MangaReaderPage> {
   final _rootFocus = FocusNode(debugLabel: 'readerRoot', skipTraversal: true);
   final _sliderFocus = FocusNode(debugLabel: 'readerSlider');
   late final bool _immersive;
+  late final bool _desktop;
+  late final WindowFullscreen _window;
   var _controls = false;
+  var _fullscreen = false;
+  var _shortcuts = false;
 
   MangaReaderControllerProvider get _provider => mangaReaderControllerProvider(widget.supplier, widget.id);
 
@@ -62,6 +71,8 @@ class _MangaReaderPageState extends ConsumerState<MangaReaderPage> {
     super.initState();
     final deviceClass = ref.read(deviceClassProvider);
     _immersive = deviceClass == DeviceClass.phone || deviceClass == DeviceClass.tablet;
+    _desktop = deviceClass == DeviceClass.desktop;
+    _window = ref.read(windowFullscreenProvider);
     if (_immersive) unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
     // Providers must not change while the tree is building.
     unawaited(Future.microtask(() => mounted ? _controller.open(item: widget.item) : null));
@@ -70,6 +81,7 @@ class _MangaReaderPageState extends ConsumerState<MangaReaderPage> {
   @override
   void dispose() {
     if (_immersive) unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    if (_fullscreen) unawaited(_window.setFullScreen(false));
     _preloader.dispose();
     _rootFocus.dispose();
     _sliderFocus.dispose();
@@ -88,6 +100,43 @@ class _MangaReaderPageState extends ConsumerState<MangaReaderPage> {
       });
     }
   }
+
+  void _setFullscreen(bool value) {
+    if (!_desktop || value == _fullscreen) return;
+    setState(() => _fullscreen = value);
+    unawaited(_window.setFullScreen(value));
+  }
+
+  void _setShortcuts(bool value) {
+    if (value != _shortcuts) setState(() => _shortcuts = value);
+  }
+
+  void _selectChapter(int index) => unawaited(_controller.selectItem(index));
+
+  void _selectSource(int index) => unawaited(_controller.selectSource(index));
+
+  void _refreshSources() => unawaited(_controller.refreshSources());
+
+  /// Side sheets opened by keys take the reader's theme, like those opened from the top bar.
+  BuildContext get _sheetContext => _rootFocus.context ?? context;
+
+  /// Desktop keyboard map (same letters as the player); works wherever focus is inside the reader.
+  VoidCallback? _desktopAction(LogicalKeyboardKey key, MangaReaderState state) => switch (key) {
+    LogicalKeyboardKey.keyF => () => _setFullscreen(!_fullscreen),
+    LogicalKeyboardKey.escape when _fullscreen => () => _setFullscreen(false),
+    LogicalKeyboardKey.bracketLeft => () => unawaited(_controller.previousChapter()),
+    LogicalKeyboardKey.bracketRight => () => unawaited(_controller.nextChapter()),
+    LogicalKeyboardKey.keyP when state.items.length > 1 => () => unawaited(
+      showReaderChapters(_sheetContext, state, _selectChapter),
+    ),
+    LogicalKeyboardKey.keyS when state.sources.isNotEmpty => () => unawaited(
+      showReaderSources(_sheetContext, state, _selectSource, _refreshSources),
+    ),
+    LogicalKeyboardKey.comma => () => unawaited(showReaderSettings(_sheetContext)),
+    LogicalKeyboardKey.question || LogicalKeyboardKey.keyH || LogicalKeyboardKey.f1 => () => _setShortcuts(true),
+    LogicalKeyboardKey.slash when HardwareKeyboard.instance.isShiftPressed => () => _setShortcuts(true),
+    _ => null,
+  };
 
   void _next() {
     if (!_views.next()) unawaited(_controller.nextChapter());
@@ -119,6 +168,16 @@ class _MangaReaderPageState extends ConsumerState<MangaReaderPage> {
     final repeat = event is KeyRepeatEvent;
     final state = ref.read(_provider);
 
+    if (_shortcuts) {
+      // Any key closes the overlay and is swallowed (so Esc does not also leave the reader).
+      if (!shortcutModifierKeys.contains(key) && !repeat) _setShortcuts(false);
+      return KeyEventResult.handled;
+    }
+    final desktopAction = _desktop ? _desktopAction(key, state) : null;
+    if (desktopAction != null) {
+      if (!repeat) desktopAction();
+      return KeyEventResult.handled;
+    }
     // Unhandled Back leaves the reader (app-level Escape action / Android system back).
     if (key == LogicalKeyboardKey.escape || key == LogicalKeyboardKey.goBack) {
       if (!_controls || !state.ready) return KeyEventResult.ignored;
@@ -222,9 +281,13 @@ class _MangaReaderPageState extends ConsumerState<MangaReaderPage> {
                   child: ReaderTopBar(
                     state: state,
                     back: ref.watch(deviceClassProvider) != DeviceClass.tv,
-                    onSelectChapter: (index) => unawaited(_controller.selectItem(index)),
-                    onSelectSource: (index) => unawaited(_controller.selectSource(index)),
-                    onRefreshSources: () => unawaited(_controller.refreshSources()),
+                    fullscreen: _fullscreen,
+                    onToggleFullscreen: _desktop ? () => _setFullscreen(!_fullscreen) : null,
+                    onShowShortcuts: _desktop ? () => _setShortcuts(true) : null,
+                    shortcutHints: _desktop,
+                    onSelectChapter: _selectChapter,
+                    onSelectSource: _selectSource,
+                    onRefreshSources: _refreshSources,
                   ),
                 ),
               ),
@@ -238,11 +301,21 @@ class _MangaReaderPageState extends ConsumerState<MangaReaderPage> {
                       state: state,
                       rightToLeft: settings.mode == MangaReaderMode.rightToLeft,
                       sliderFocus: _sliderFocus,
+                      shortcutHints: _desktop,
                       onJump: _views.jumpToPage,
                       onPreviousChapter: () => unawaited(_controller.previousChapter()),
                       onNextChapter: () => unawaited(_controller.nextChapter()),
                     ),
                   ),
+                ),
+              if (_shortcuts)
+                ShortcutsOverlay(
+                  entries: readerShortcuts(
+                    context.l10n,
+                    state,
+                    rightToLeft: settings.mode == MangaReaderMode.rightToLeft,
+                  ),
+                  onClose: () => _setShortcuts(false),
                 ),
             ],
           ),
