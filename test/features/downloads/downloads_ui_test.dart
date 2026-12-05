@@ -158,9 +158,14 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('download-source-1')));
     await tester.tap(find.byKey(const ValueKey('download-source-0')));
     await tester.pump();
-    expect(find.text('Пріоритет 2'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('download-source-0')), matching: find.text('2')),
+      findsOneWidget,
+    );
+    // Subtitles are in their own tab.
     final selectedSubtitle = find.byKey(const ValueKey('download-subtitle-0'));
-    await tester.scrollUntilVisible(selectedSubtitle, 100, scrollable: find.byType(Scrollable).last);
+    expect(selectedSubtitle, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('download-tab-subtitles')));
     await tester.pumpAndSettle();
     expect(find.text('UA subs (Українська)'), findsOneWidget);
     expect(
@@ -305,7 +310,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('download-source-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('download-subtitle-none')), findsNothing);
-    expect(find.text('Субтитри для завантаження'), findsNothing);
+    expect(find.byKey(const ValueKey('download-tab-subtitles')), findsNothing);
   });
 
   testAppWidgets('download sheet refreshes the sources, dropping picks that disappeared', (tester) async {
@@ -360,15 +365,20 @@ void main() {
 
     final ua = find.byKey(const ValueKey('download-subtitle-0'));
     final en = find.byKey(const ValueKey('download-subtitle-1'));
-    await tester.scrollUntilVisible(en, 100, scrollable: find.byType(Scrollable).last);
+    await tester.tap(find.byKey(const ValueKey('download-tab-subtitles')));
     await tester.pumpAndSettle();
     await tester.tap(en);
     await tester.tap(ua);
     await tester.tap(en);
     await tester.tap(en);
     await tester.pumpAndSettle();
-    expect(find.descendant(of: ua, matching: find.text('Пріоритет 1')), findsOneWidget);
-    expect(find.descendant(of: en, matching: find.text('Пріоритет 2')), findsOneWidget);
+    expect(find.descendant(of: ua, matching: find.text('1')), findsOneWidget);
+    expect(find.descendant(of: en, matching: find.text('2')), findsOneWidget);
+    // Each tab shows how many are picked in it.
+    Finder badge(String tab, String count) =>
+        find.descendant(of: find.byKey(ValueKey('download-tab-$tab')), matching: find.text(count));
+    expect(badge('video', '1'), findsOneWidget);
+    expect(badge('subtitles', '2'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('download-start')));
     await settle(tester);
@@ -628,7 +638,7 @@ void main() {
     await tester.tap(find.byKey(const Key('downloadButton')));
     await tester.pumpAndSettle();
 
-    // "Download all" → first source → second source → subtitles → Download.
+    // "Download all" → first source → second source → up to the tabs → subtitles tab → subtitles → Download.
     for (final key in [
       LogicalKeyboardKey.select,
       LogicalKeyboardKey.select,
@@ -638,6 +648,22 @@ void main() {
       await tester.sendKeyEvent(key);
       await settle(tester);
     }
+    bool focusedOn(Finder finder) =>
+        finder.evaluate().isNotEmpty &&
+        tester.getRect(finder).contains(FocusManager.instance.primaryFocus!.rect.center);
+    final videoTab = find.byKey(const ValueKey('download-tab-video'));
+    final subtitlesTab = find.byKey(const ValueKey('download-tab-subtitles'));
+    for (var i = 0; i < 5 && !focusedOn(videoTab) && !focusedOn(subtitlesTab); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await settle(tester);
+    }
+    if (focusedOn(videoTab)) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await settle(tester);
+    }
+    expect(focusedOn(subtitlesTab), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await settle(tester);
     for (var i = 0; i < 10; i++) {
       if (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<ListTile>()?.key ==
           const ValueKey('download-subtitle-0')) {

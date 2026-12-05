@@ -1282,11 +1282,15 @@
   "@downloadsChooseSource": {
     "description": "Download sheet: source list header"
   },
-  "downloadsSubtitles": "Субтитри для завантаження",
-  "@downloadsSubtitles": {
-    "description": "Download sheet: subtitle selection section title"
+  "downloadsVideo": "Відео",
+  "@downloadsVideo": {
+    "description": "Download sheet: video sources tab"
   },
-  "downloadsSubtitleHint": "Виберіть доріжки субтитрів у порядку пріоритету або вимкніть їх. Для кожного елемента буде взято першу доступну доріжку або доріжку тією ж відомою мовою. Якщо відповідників немає, субтитри не завантажуються.",
+  "downloadsSubtitles": "Субтитри",
+  "@downloadsSubtitles": {
+    "description": "Download sheet: subtitle tracks tab"
+  },
+  "downloadsSubtitleHint": "Необов’язково. Виберіть у порядку пріоритету або нічого, щоб пропустити субтитри.",
   "@downloadsSubtitleHint": {
     "description": "Download sheet: subtitle selection behavior for multiple items"
   },
@@ -1572,7 +1576,7 @@
       "language": { "type": "String" }
     }
   },
-  "downloadsSourcesHint": "Виберіть одне чи кілька джерел у порядку пріоритету. Де їх немає, буде взято джерело тією ж мовою, а якщо мову не вказано — перше доступне.",
+  "downloadsSourcesHint": "Виберіть у порядку пріоритету; відсутнє замінить джерело тією ж мовою.",
   "@downloadsSourcesHint": {
     "description": "Download sheet: several items share the chosen sources; similar ones replace missing ones"
   },

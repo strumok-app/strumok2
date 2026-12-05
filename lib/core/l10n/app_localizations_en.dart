@@ -920,11 +920,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get downloadsChooseSource => 'Source to download';
 
   @override
-  String get downloadsSubtitles => 'Subtitles to download';
+  String get downloadsVideo => 'Video';
 
   @override
-  String get downloadsSubtitleHint =>
-      'Pick subtitle tracks in priority order, or choose Off. Each item gets the first available track, or one in the same known language. If none matches, subtitles are skipped.';
+  String get downloadsSubtitles => 'Subtitles';
+
+  @override
+  String get downloadsSubtitleHint => 'Optional. Pick in priority order, or none to skip subtitles.';
 
   @override
   String get downloadsNoSources => 'Nothing to download from this source';
@@ -1123,8 +1125,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get downloadsSourcesHint =>
-      'Pick one or more sources in order of priority. Where they are missing, a source in the same language is used, or the first available source if the language is unknown.';
+  String get downloadsSourcesHint => 'Pick in priority order; a missing one is replaced by one in the same language.';
 
   @override
   String downloadsSourcePriority(int priority) {

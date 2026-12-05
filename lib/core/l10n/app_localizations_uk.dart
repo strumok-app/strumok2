@@ -922,11 +922,14 @@ class AppLocalizationsUk extends AppLocalizations {
   String get downloadsChooseSource => 'Джерело для завантаження';
 
   @override
-  String get downloadsSubtitles => 'Субтитри для завантаження';
+  String get downloadsVideo => 'Відео';
+
+  @override
+  String get downloadsSubtitles => 'Субтитри';
 
   @override
   String get downloadsSubtitleHint =>
-      'Виберіть доріжки субтитрів у порядку пріоритету або вимкніть їх. Для кожного елемента буде взято першу доступну доріжку або доріжку тією ж відомою мовою. Якщо відповідників немає, субтитри не завантажуються.';
+      'Необов’язково. Виберіть у порядку пріоритету або нічого, щоб пропустити субтитри.';
 
   @override
   String get downloadsNoSources => 'Немає джерел для завантаження';
@@ -1143,8 +1146,7 @@ class AppLocalizationsUk extends AppLocalizations {
   }
 
   @override
-  String get downloadsSourcesHint =>
-      'Виберіть одне чи кілька джерел у порядку пріоритету. Де їх немає, буде взято джерело тією ж мовою, а якщо мову не вказано — перше доступне.';
+  String get downloadsSourcesHint => 'Виберіть у порядку пріоритету; відсутнє замінить джерело тією ж мовою.';
 
   @override
   String downloadsSourcePriority(int priority) {

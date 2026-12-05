@@ -87,43 +87,29 @@ class _DownloadSheetState extends ConsumerState<DownloadSheet> {
     final single = items.length == 1;
     final selection = _selection ?? (single ? items : null);
     final atRoot = (selection == null && _step == _Step.root) || single;
-    final Widget body;
-    final String title;
-    if (selection != null) {
-      body = _SourceList(details: _details, items: selection);
-      title = l10n.downloadsChooseSource;
-    } else {
-      switch (_step) {
-        case _Step.root:
-          body = _options(items);
-          title = '';
-        case _Step.sections:
-          body = _sections(items);
-          title = _isManga ? l10n.downloadsPickVolume : l10n.downloadsPickSeason;
-        case _Step.items:
-          body = _itemPicker(items);
-          title = _isManga ? l10n.downloadsPickChapters : l10n.downloadsPickEpisodes;
-      }
-    }
+    Widget step(String title, Widget body) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _StepHeader(title: title, onBack: _back),
+        Expanded(child: body),
+      ],
+    );
     return PopScope(
       canPop: atRoot,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
-      child: atRoot
-          ? body
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ListTile(
-                  key: const ValueKey('download-back'),
-                  leading: const Icon(Icons.arrow_back),
-                  title: Text(title, style: Theme.of(context).textTheme.titleMedium),
-                  onTap: _back,
-                ),
-                Expanded(child: body),
-              ],
-            ),
+      child: selection != null
+          // Draws its own header: the refresh button there belongs to the source list.
+          ? _SourceList(details: _details, items: selection, onBack: atRoot ? null : _back)
+          : switch (_step) {
+              _Step.root => _options(items),
+              _Step.sections => step(_isManga ? l10n.downloadsPickVolume : l10n.downloadsPickSeason, _sections(items)),
+              _Step.items => step(
+                _isManga ? l10n.downloadsPickChapters : l10n.downloadsPickEpisodes,
+                _itemPicker(items),
+              ),
+            },
     );
   }
 
@@ -259,12 +245,45 @@ class _DownloadSheetState extends ConsumerState<DownloadSheet> {
 
 enum _Step { root, sections, items }
 
+/// Step title with an optional back button and actions; the actions line up under the side sheet's close button.
+class _StepHeader extends StatelessWidget {
+  final String title;
+  final VoidCallback? onBack;
+  final List<Widget> actions;
+
+  const _StepHeader({required this.title, this.onBack, this.actions = const []});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsetsDirectional.fromSTEB(onBack == null ? 16 : 4, 0, 12, 0),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          if (onBack != null)
+            IconButton(
+              key: const ValueKey('download-back'),
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              icon: const Icon(Icons.arrow_back),
+              onPressed: onBack,
+            ),
+          Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+          ...actions,
+        ],
+      ),
+    ),
+  );
+}
+
 /// Downloadable sources and subtitle alternatives of the first selected item, in priority order (spec-08 §8.2).
 class _SourceList extends ConsumerStatefulWidget {
   final ContentDetails details;
   final List<ContentMediaItem> items;
 
-  const _SourceList({required this.details, required this.items});
+  /// Null when there is no earlier step to go back to.
+  final VoidCallback? onBack;
+
+  const _SourceList({required this.details, required this.items, this.onBack});
 
   @override
   ConsumerState<_SourceList> createState() => _SourceListState();
@@ -351,77 +370,147 @@ class _SourceListState extends ConsumerState<_SourceList> {
     final l10n = context.l10n;
     return FutureBuilder(
       future: _sources,
-      builder: (context, snapshot) => switch (snapshot) {
+      builder: (context, snapshot) {
         // A new future keeps the previous result in the snapshot: show the (re)load instead of stale sources.
-        AsyncSnapshot(connectionState: ConnectionState.waiting) => const Center(child: CircularProgressIndicator()),
-        AsyncSnapshot(hasError: true) => LoadErrorView(autofocus: true, onRetry: _refresh),
-        AsyncSnapshot(:final data?) when data.isEmpty => EmptyStateView(
-          icon: Icons.download_outlined,
-          message: l10n.downloadsNoSources,
-          action: FilledButton.tonalIcon(
-            autofocus: true,
-            onPressed: _refresh,
-            icon: const Icon(Icons.refresh),
-            label: Text(l10n.commonRefreshSources),
-          ),
-        ),
-        AsyncSnapshot(:final data?) => Column(
+        final loading = snapshot.connectionState == ConnectionState.waiting;
+        final sources = loading ? null : snapshot.data;
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              // Same end inset as the side sheet header: the icon lines up under the close button.
-              padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
-              child: Row(
-                children: [
-                  Expanded(child: Text(l10n.downloadsSourcesHint, style: Theme.of(context).textTheme.bodySmall)),
-                  RefreshSourcesButton(onPressed: _busy ? null : _refresh),
-                ],
-              ),
+            _StepHeader(
+              title: l10n.downloadsChooseSource,
+              onBack: widget.onBack,
+              actions: [
+                if (sources != null && sources.isNotEmpty) RefreshSourcesButton(onPressed: _busy ? null : _refresh),
+              ],
             ),
             Expanded(
-              child: ListView(
-                children: [
-                  for (final (index, source) in data.indexed)
-                    _priorityTile(
-                      key: ValueKey('download-source-$index'),
-                      source: source,
-                      picked: _picked,
-                      autofocus: index == 0,
-                    ),
-                  if (data.first is VideoMediaItemSource && _subtitles.isNotEmpty) ...[
-                    const Divider(),
-                    ListTile(title: Text(l10n.downloadsSubtitles), subtitle: Text(l10n.downloadsSubtitleHint)),
-                    for (final (index, subtitle) in _subtitles.indexed)
-                      _priorityTile(
-                        key: ValueKey('download-subtitle-$index'),
-                        source: subtitle,
-                        picked: _pickedSubtitles,
-                      ),
-                  ],
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: FilledButton.icon(
-                key: const ValueKey('download-start'),
-                icon: const Icon(Icons.download_outlined),
-                label: Text(l10n.detailsDownload),
-                onPressed: _busy || _picked.isEmpty
-                    ? null
-                    : () => unawaited(
-                        _download([
-                          for (final name in _picked) data.firstWhere((source) => source.description == name),
-                        ]),
-                      ),
-              ),
+              child: switch (snapshot) {
+                _ when loading => const Center(child: CircularProgressIndicator()),
+                AsyncSnapshot(hasError: true) => LoadErrorView(autofocus: true, onRetry: _refresh),
+                AsyncSnapshot(:final data?) when data.isEmpty => EmptyStateView(
+                  icon: Icons.download_outlined,
+                  message: l10n.downloadsNoSources,
+                  action: FilledButton.tonalIcon(
+                    autofocus: true,
+                    onPressed: _refresh,
+                    icon: const Icon(Icons.refresh),
+                    label: Text(l10n.commonRefreshSources),
+                  ),
+                ),
+                AsyncSnapshot(:final data?) => _picker(data),
+                _ => const Center(child: CircularProgressIndicator()),
+              },
             ),
           ],
-        ),
-        _ => const Center(child: CircularProgressIndicator()),
+        );
       },
     );
   }
+
+  /// Video sources and subtitles in separate tabs; a single list when there are no subtitles to pick (manga too).
+  Widget _picker(List<ContentMediaItemSource> sources) {
+    final l10n = context.l10n;
+    final videos = _priorityList(
+      hint: l10n.downloadsSourcesHint,
+      keyPrefix: 'download-source',
+      sources: sources,
+      picked: _picked,
+      autofocus: true,
+    );
+    final download = Padding(
+      padding: const EdgeInsets.all(16),
+      child: FilledButton.icon(
+        key: const ValueKey('download-start'),
+        icon: const Icon(Icons.download_outlined),
+        label: Text(l10n.detailsDownload),
+        onPressed: _busy || _picked.isEmpty
+            ? null
+            : () => unawaited(
+                _download([for (final name in _picked) sources.firstWhere((source) => source.description == name)]),
+              ),
+      ),
+    );
+    if (sources.first is! VideoMediaItemSource || _subtitles.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: videos),
+          download,
+        ],
+      );
+    }
+    return DefaultTabController(
+      length: 2,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TabBar(
+            tabs: [
+              _tab(key: const ValueKey('download-tab-video'), label: l10n.downloadsVideo, count: _picked.length),
+              _tab(
+                key: const ValueKey('download-tab-subtitles'),
+                label: l10n.downloadsSubtitles,
+                count: _pickedSubtitles.length,
+              ),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                videos,
+                _priorityList(
+                  hint: l10n.downloadsSubtitleHint,
+                  keyPrefix: 'download-subtitle',
+                  sources: _subtitles,
+                  picked: _pickedSubtitles,
+                ),
+              ],
+            ),
+          ),
+          download,
+        ],
+      ),
+    );
+  }
+
+  /// Tab label with the number of picks, so picks in the other tab are not forgotten.
+  Widget _tab({required Key key, required String label, required int count}) {
+    final colors = Theme.of(context).colorScheme;
+    return Tab(
+      key: key,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+          if (count > 0) Badge.count(count: count, backgroundColor: colors.primary, textColor: colors.onPrimary),
+        ],
+      ),
+    );
+  }
+
+  Widget _priorityList({
+    required String hint,
+    required String keyPrefix,
+    required List<ContentMediaItemSource> sources,
+    required List<String> picked,
+    bool autofocus = false,
+  }) => ListView(
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        child: Text(hint, style: Theme.of(context).textTheme.bodySmall),
+      ),
+      for (final (index, source) in sources.indexed)
+        _priorityTile(
+          key: ValueKey('$keyPrefix-$index'),
+          source: source,
+          picked: picked,
+          autofocus: autofocus && index == 0,
+        ),
+    ],
+  );
 
   Widget _priorityTile({
     required Key key,
@@ -430,16 +519,14 @@ class _SourceListState extends ConsumerState<_SourceList> {
     bool autofocus = false,
   }) {
     final priority = picked.indexOf(source.description);
-    final selected = priority >= 0;
     return ListTile(
       key: key,
       autofocus: autofocus,
       enabled: !_busy,
-      selected: selected,
+      selected: priority >= 0,
       leading: _icon(source),
       title: Text(context.sourceLabel(source)),
-      subtitle: selected ? Text(context.l10n.downloadsSourcePriority(priority + 1)) : null,
-      trailing: Icon(selected ? Icons.check_box : Icons.check_box_outline_blank),
+      trailing: priority >= 0 ? _PriorityBadge(priority + 1) : const Icon(Icons.check_box_outline_blank),
       onTap: () => _toggle(picked, source.description),
     );
   }
@@ -452,4 +539,39 @@ class _SourceListState extends ConsumerState<_SourceList> {
     SubtitleMediaItemSource() => Icons.closed_caption_outlined,
     _ => Icons.movie_outlined,
   });
+}
+
+/// A ticked box showing the pick's priority (1 = highest), the same size as the unticked box it replaces.
+class _PriorityBadge extends StatelessWidget {
+  final int priority;
+
+  const _PriorityBadge(this.priority);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: context.l10n.downloadsSourcePriority(priority),
+      excludeSemantics: true,
+      child: SizedBox.square(
+        dimension: 24,
+        child: Center(
+          child: Container(
+            width: 18,
+            height: 18,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: theme.colorScheme.primary, borderRadius: BorderRadius.circular(3)),
+            child: Text(
+              '$priority',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onPrimary,
+                fontWeight: FontWeight.bold,
+                height: 1,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

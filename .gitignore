@@ -51,3 +51,4 @@ android/keystore.properties
 *.keystore
 client_secret*.json
 .next-release-version
+.github/copilot-memories.jsonl

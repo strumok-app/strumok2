@@ -1796,16 +1796,22 @@ abstract class AppLocalizations {
   /// **'Джерело для завантаження'**
   String get downloadsChooseSource;
 
-  /// Download sheet: subtitle selection section title
+  /// Download sheet: video sources tab
   ///
   /// In uk, this message translates to:
-  /// **'Субтитри для завантаження'**
+  /// **'Відео'**
+  String get downloadsVideo;
+
+  /// Download sheet: subtitle tracks tab
+  ///
+  /// In uk, this message translates to:
+  /// **'Субтитри'**
   String get downloadsSubtitles;
 
   /// Download sheet: subtitle selection behavior for multiple items
   ///
   /// In uk, this message translates to:
-  /// **'Виберіть доріжки субтитрів у порядку пріоритету або вимкніть їх. Для кожного елемента буде взято першу доступну доріжку або доріжку тією ж відомою мовою. Якщо відповідників немає, субтитри не завантажуються.'**
+  /// **'Необов’язково. Виберіть у порядку пріоритету або нічого, щоб пропустити субтитри.'**
   String get downloadsSubtitleHint;
 
   /// Download sheet: no downloadable sources
@@ -2117,7 +2123,7 @@ abstract class AppLocalizations {
   /// Download sheet: several items share the chosen sources; similar ones replace missing ones
   ///
   /// In uk, this message translates to:
-  /// **'Виберіть одне чи кілька джерел у порядку пріоритету. Де їх немає, буде взято джерело тією ж мовою, а якщо мову не вказано — перше доступне.'**
+  /// **'Виберіть у порядку пріоритету; відсутнє замінить джерело тією ж мовою.'**
   String get downloadsSourcesHint;
 
   /// Download sheet: priority of a selected source (1 = highest)
