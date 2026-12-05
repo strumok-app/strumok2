@@ -500,7 +500,7 @@ class _SourceListState extends ConsumerState<_SourceList> {
     children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-        child: Text(hint, style: Theme.of(context).textTheme.bodySmall),
+        child: Text(hint, style: Theme.of(context).textTheme.bodyMedium),
       ),
       for (final (index, source) in sources.indexed)
         _priorityTile(
