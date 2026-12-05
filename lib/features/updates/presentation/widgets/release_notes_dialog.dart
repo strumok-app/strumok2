@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/localization.dart';
 import '../../domain/app_release.dart';
+import 'markdown_text.dart';
 
 Future<void> showReleaseNotesDialog(BuildContext context, AppRelease release) => showDialog<void>(
   context: context,
@@ -56,7 +57,7 @@ class _ReleaseNotesDialogState extends State<ReleaseNotesDialog> {
           constraints: const BoxConstraints(maxWidth: 560),
           child: Scrollbar(
             controller: _scroll,
-            child: SingleChildScrollView(controller: _scroll, child: Text(widget.release.notes ?? '')),
+            child: SingleChildScrollView(controller: _scroll, child: MarkdownText(widget.release.notes ?? '')),
           ),
         ),
         actions: [
