@@ -44,6 +44,7 @@ Global: map `LogicalKeyboardKey.select` → `ActivateIntent` at app root. Allow 
 | Downloads | ✅ (foreground service) | ✅ | ✅ |
 | Custom downloads folder | ❌ | ❌ | ✅ |
 | Fullscreen toggle | auto-landscape in player | always fullscreen | `F`/double-click |
+| Orientation outside player | phone: portrait only; tablet: free | — | — |
 | Brightness/volume gestures | ✅ | ❌ | ❌ |
 | Supplier bundle install/update | ✅ | ✅ | ✅ |
 | App self-update | ✅ APK installer | ✅ APK installer | ✅ Windows installer / Linux download link |

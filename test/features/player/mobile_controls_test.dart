@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:content_suppliers_api/content_suppliers_api.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,7 +22,8 @@ void main() {
   late FakeVolumeControl volume;
   late List<MethodCall> systemCalls;
 
-  Future<ProviderContainer> openPlayer(WidgetTester tester) async {
+  /// With [sourcesGate], sources resolve (and the video view appears) only once it completes.
+  Future<ProviderContainer> openPlayer(WidgetTester tester, {Future<void>? sourcesGate}) async {
     systemCalls = [];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       systemCalls.add(call);
@@ -33,7 +35,12 @@ void main() {
     volume = FakeVolumeControl(0.5);
     final items = [
       for (var n = 0; n < 2; n++)
-        FakeMediaItem(n, 'Episode ${n + 1}', sourceList: [FakeVideoSource('A', url: 'https://a.example/$n.m3u8')]),
+        _GatedMediaItem(
+          n,
+          'Episode ${n + 1}',
+          sourcesGate,
+          sourceList: [FakeVideoSource('A', url: 'https://a.example/$n.m3u8')],
+        ),
     ];
     final details = FakeDetails('alpha', 'm1', title: 'Movie', loadItems: () async => items);
     final container = await pumpApp(
@@ -51,6 +58,13 @@ void main() {
       volume: volume,
     );
     unawaited(container.read(routerProvider).push(AppRoutes.video('alpha', 'm1')));
+    // A spinner animates while sources are pending, so the gated case can't settle.
+    if (sourcesGate != null) {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      return container;
+    }
     await tester.pumpAndSettle();
     backend.emit(position: const Duration(minutes: 5), duration: const Duration(minutes: 20));
     await tester.pump();
@@ -82,7 +96,9 @@ void main() {
   final left = Offset(size.width * 0.2, size.height / 2);
   final right = Offset(size.width * 0.8, size.height / 2);
 
-  testAppWidgets('landscape + immersive while open; restored with brightness on exit', (tester) async {
+  testAppWidgets('landscape + immersive while open; phone portrait lock restored with brightness on exit', (
+    tester,
+  ) async {
     final container = await openPlayer(tester);
     final orientations = systemCalls.where((c) => c.method == 'SystemChrome.setPreferredOrientations');
     expect(orientations.last.arguments, ['DeviceOrientation.landscapeLeft', 'DeviceOrientation.landscapeRight']);
@@ -93,12 +109,26 @@ void main() {
 
     container.read(routerProvider).pop();
     await tester.pumpAndSettle();
-    expect(orientations.last.arguments, isEmpty);
+    expect(orientations.last.arguments, ['DeviceOrientation.portraitUp']);
     expect(
       systemCalls.where((c) => c.method == 'SystemChrome.setEnabledSystemUIMode').last.arguments,
       'SystemUiMode.edgeToEdge',
     );
     expect(brightness.resets, 1);
+  });
+
+  testAppWidgets('video appearing after the controls keeps them (and landscape)', (tester) async {
+    final sources = Completer<void>();
+    await openPlayer(tester, sourcesGate: sources.future);
+    final orientations = systemCalls.where((c) => c.method == 'SystemChrome.setPreferredOrientations');
+    expect(find.byKey(const Key('fakeVideo')), findsNothing);
+    expect(orientations, hasLength(1));
+
+    sources.complete();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('fakeVideo')), findsOneWidget);
+    expect(orientations, hasLength(1), reason: 'recreated controls would restore portrait');
   });
 
   testAppWidgets('tap toggles the controls', (tester) async {
@@ -240,6 +270,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('lockButton')), findsNothing);
     expect(find.byKey(const Key('unlockButton')), findsOneWidget);
+    expect(find.text('5:00 / 20:00'), findsOneWidget);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(
+            find.descendant(
+              of: find.byKey(const Key('lockedPlaybackProgressLine')),
+              matching: find.byType(LinearProgressIndicator),
+            ),
+          )
+          .value,
+      0.25,
+    );
+    final lockedTime = tester.getRect(find.byType(PlayerTimeLabel));
+    final lockedProgress = tester.getRect(find.byKey(const Key('lockedPlaybackProgressLine')));
+    expect(lockedTime.left, 8);
+    expect(lockedProgress.bottom, size.height);
+    expect(lockedProgress.height, PlayerSeekBar.edgeTrackHeight);
+
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.byKey(const Key('unlockButton')).hitTestable(), findsNothing);
+    await tester.tapAt(size.center(Offset.zero));
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('unlockButton')).hitTestable(), findsOneWidget);
 
     backend.calls.clear();
     await doubleTapAt(tester, right);
@@ -248,8 +302,24 @@ void main() {
     expect(backend.calls, isEmpty);
     expect(brightness.value, 0.5);
 
+    backend.emit(position: const Duration(minutes: 6), duration: const Duration(minutes: 20));
+    await tester.pump();
+    expect(find.text('6:00 / 20:00'), findsOneWidget);
+
     await tester.tap(find.byKey(const Key('unlockButton')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('lockButton')), findsOneWidget);
   });
+}
+
+class _GatedMediaItem extends FakeMediaItem {
+  final Future<void>? gate;
+
+  const _GatedMediaItem(super.number, super.title, this.gate, {super.sourceList});
+
+  @override
+  Future<List<ContentMediaItemSource>> get sources async {
+    await gate;
+    return sourceList;
+  }
 }

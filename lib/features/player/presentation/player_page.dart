@@ -111,12 +111,19 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               children: [
                 if (video != null)
                   // Kept in the tree: the surface is reused by the next item, only the stale frame is hidden.
-                  Visibility(visible: session?.showsVideo ?? false, maintainState: true, child: video),
+                  Visibility(
+                    key: const ValueKey('video'),
+                    visible: session?.showsVideo ?? false,
+                    maintainState: true,
+                    child: video,
+                  ),
                 if (session == null)
                   const Center(child: CircularProgressIndicator())
                 else ...[
                   // Kept alive under PiP: the controls own orientation, immersive mode and their own state.
+                  // Keyed so the video appearing above them doesn't recreate them.
                   Visibility(
+                    key: const ValueKey('controls'),
                     visible: !inPip,
                     maintainState: true,
                     child: switch (deviceClass) {

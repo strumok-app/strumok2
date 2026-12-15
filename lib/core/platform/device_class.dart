@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/services.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'device_class.g.dart';
@@ -29,6 +30,11 @@ DeviceClass classifyAndroid({required List<String> systemFeatures, required doub
   }
   return shortestSide >= _tabletShortestSide ? DeviceClass.tablet : DeviceClass.phone;
 }
+
+/// Orientations allowed outside the video player: phones are locked to portrait, other classes rotate freely
+/// (empty list = platform default). The player overrides this while shown and restores it on exit.
+List<DeviceOrientation> appOrientations(DeviceClass deviceClass) =>
+    deviceClass == DeviceClass.phone ? const [DeviceOrientation.portraitUp] : const [];
 
 double _currentShortestSide() {
   final display = PlatformDispatcher.instance.displays.first;

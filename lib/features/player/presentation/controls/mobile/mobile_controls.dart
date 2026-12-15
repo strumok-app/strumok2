@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/localization.dart';
+import '../../../../../core/platform/device_class.dart';
 import '../../../../../core/platform/device_levels.dart';
+import '../../../data/video_backend.dart';
 import '../../../domain/player_session.dart';
 import '../../pip_view.dart';
 import '../../player_controller.dart';
@@ -35,6 +38,9 @@ class MobileControls extends ConsumerStatefulWidget {
 }
 
 class _MobileControlsState extends ConsumerState<MobileControls> {
+  /// Mounted instances; see [dispose].
+  static int _active = 0;
+
   static const _seekStep = 10;
   static const _indicatorTimeout = Duration(milliseconds: 800);
 
@@ -45,6 +51,7 @@ class _MobileControlsState extends ConsumerState<MobileControls> {
   late final ControlsVisibility _visibility;
   late final BrightnessControl _brightness;
   late final VolumeControl _volume;
+  late final DeviceClass _deviceClass;
 
   bool _locked = false;
 
@@ -68,7 +75,9 @@ class _MobileControlsState extends ConsumerState<MobileControls> {
     _controller = ref.read(playerControllerProvider.notifier);
     _brightness = ref.read(brightnessControlProvider);
     _volume = ref.read(volumeControlProvider);
+    _deviceClass = ref.read(deviceClassProvider);
     _visibility = ControlsVisibility(() => _controller.status)..addListener(_rebuild);
+    _active++;
     unawaited(
       SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]),
     );
@@ -80,8 +89,11 @@ class _MobileControlsState extends ConsumerState<MobileControls> {
     _seekTimer?.cancel();
     _levelTimer?.cancel();
     _visibility.dispose();
-    unawaited(SystemChrome.setPreferredOrientations(const []));
-    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    // A replacing instance is initialized before this one is disposed; only the last one restores.
+    if (--_active == 0) {
+      unawaited(SystemChrome.setPreferredOrientations(appOrientations(_deviceClass)));
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    }
     unawaited(_brightness.reset());
     super.dispose();
   }
@@ -205,7 +217,7 @@ class _MobileControlsState extends ConsumerState<MobileControls> {
           onHorizontalDragCancel: _onSwipeEnd,
         ),
         PlayerBufferingIndicator(session: session, status: status),
-        SubtitleOverlay(bottom: visible && !_locked ? 72 : 24),
+        SubtitleOverlay(bottom: visible ? 72 : 24),
         if (_seekForward case final forward?) _SeekIndicator(forward: forward, seconds: _seekSeconds),
         if (_level case final level? when _levelReady) _LevelIndicator(level: level, value: _levelValue),
         if ((_swipeFrom, _swipeTo) case (final from?, final to?)) _SwipeIndicator(from: from, to: to),
@@ -214,7 +226,7 @@ class _MobileControlsState extends ConsumerState<MobileControls> {
           child: AnimatedOpacity(
             opacity: visible ? 1 : 0,
             duration: const Duration(milliseconds: 200),
-            child: _locked ? _LockedOverlay(onUnlock: () => _setLocked(false)) : _overlay(session),
+            child: _locked ? _LockedOverlay(status: status, onUnlock: () => _setLocked(false)) : _overlay(session),
           ),
         ),
         if (session.failure != null) PlayerFailureView(session: session),
@@ -335,25 +347,76 @@ class _MobileControlsState extends ConsumerState<MobileControls> {
 }
 
 class _LockedOverlay extends StatelessWidget {
+  final ValueListenable<PlaybackStatus> status;
   final VoidCallback onUnlock;
 
-  const _LockedOverlay({required this.onUnlock});
+  const _LockedOverlay({required this.status, required this.onUnlock});
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: IconButton.filledTonal(
-          key: const Key('unlockButton'),
-          iconSize: 32,
-          tooltip: context.l10n.playerUnlock,
-          onPressed: onUnlock,
-          icon: const Icon(Icons.lock),
+  Widget build(BuildContext context) => Stack(
+    children: [
+      SafeArea(
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: IconButton.filledTonal(
+              key: const Key('unlockButton'),
+              iconSize: 32,
+              tooltip: context.l10n.playerUnlock,
+              onPressed: onUnlock,
+              icon: const Icon(Icons.lock),
+            ),
+          ),
         ),
       ),
-    ),
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: 0,
+        child: IgnorePointer(
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+                colors: [Color(0xCC000000), Color(0x00000000)],
+              ),
+            ),
+            child: Stack(
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: PlaybackProgressLine(
+                    key: const Key('lockedPlaybackProgressLine'),
+                    status: status,
+                    minHeight: PlayerSeekBar.edgeTrackHeight,
+                  ),
+                ),
+                SafeArea(
+                  top: false,
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 16, 8, PlayerSeekBar.edgeTrackHeight + 2),
+                    child: SizedBox(
+                      height: 48,
+                      child: Row(
+                        children: [
+                          PlayerTimeLabel(status: status),
+                          const Spacer(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ],
   );
 }
 

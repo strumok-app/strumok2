@@ -174,7 +174,8 @@ scroll on volume. PiP button (specs §6.9).
   the seek happens on release.
 - Vertical drag: left half = screen brightness, right half = system volume, with on-screen indicator.
 - **Lock** button: when locked only the unlock button is shown, gestures disabled.
-- Force landscape + immersive full screen in the player; restore on exit.
+- Force landscape + immersive full screen in the player; restore on exit (phones return to the app-wide portrait lock,
+  tablets to free rotation). Outside the player, phones are locked to portrait.
 - Subtitle padding moves up when controls are visible.
 - PiP button; auto-enter PiP when user leaves the app while playing.
 

@@ -380,8 +380,9 @@ class PlayPauseButton extends StatelessWidget {
 /// Thin, non-interactive playback progress along the bottom edge (mini player, PiP).
 class PlaybackProgressLine extends StatelessWidget {
   final ValueListenable<PlaybackStatus> status;
+  final double minHeight;
 
-  const PlaybackProgressLine({super.key, required this.status});
+  const PlaybackProgressLine({super.key, required this.status, this.minHeight = 3});
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -389,7 +390,7 @@ class PlaybackProgressLine extends StatelessWidget {
     builder: (context, status, _) {
       final duration = status.duration.inMilliseconds;
       return LinearProgressIndicator(
-        minHeight: 3,
+        minHeight: minHeight,
         value: duration <= 0 ? 0 : (status.position.inMilliseconds / duration).clamp(0.0, 1.0),
         backgroundColor: Colors.white24,
       );

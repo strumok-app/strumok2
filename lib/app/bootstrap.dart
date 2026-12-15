@@ -1,4 +1,5 @@
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:logging/logging.dart';
@@ -34,9 +35,10 @@ Future<List<Override>> bootstrap() async {
     detectDeviceClass(),
     PackageInfo.fromPlatform(),
   ).wait;
-  final (client, pip) = await (
+  final (client, pip, _) = await (
     createHttpClient(appVersion: packageInfo.version),
     createPip(platform, deviceClass),
+    SystemChrome.setPreferredOrientations(appOrientations(deviceClass)),
   ).wait;
 
   final abis = platform == AppPlatform.android ? (await DeviceInfoPlugin().androidInfo).supportedAbis : <String>[];
