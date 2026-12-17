@@ -24,5 +24,25 @@
                 "RUST_LOG": "info"
             }
         },
+        {
+            "name": "strumok-v2 debug lib",
+            "request": "launch",
+            "type": "dart",
+            "toolArgs": [
+                "--dart-define-from-file",
+                "secrets.env",
+                "--dart-define",
+                "FFI_SUPPLIER_LIBS_DIR=../suppliers/target/release/",
+                "--dart-define",
+                "FFI_SUPPLIER_LIB_NAME=strumok_suppliers",
+                "--dart-define",
+                "FORCE_TV_MODE=false"
+            ],
+            "env": {
+                "MDK_LOG": "0",
+                "MDK_LOG_STATUS": "0",
+                "RUST_LOG": "info"
+            }
+        },
     ]
 }

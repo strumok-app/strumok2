@@ -79,21 +79,30 @@ The supplier sets `hls_proxy: true` on a `Video` source when its CDN serves disg
 Server:
 - Bind **loopback only** (`127.0.0.1`), **ephemeral port** (legacy used fixed port 16888 — can collide); one server per
   video backend, started before playback and stopped when the backend is disposed.
-- Player URL: `http://127.0.0.1:<port>/master?url=<encoded upstream m3u8>`.
+- Player URL: `http://127.0.0.1:<port>/master.m3u8?url=<base64url upstream m3u8>`.
 
 Endpoints:
-- `GET /master?url=` and `GET /stream?url=` — fetch the playlist upstream (no `Range`), rewrite it, reply
+- `GET /master.m3u8?url=` and `GET /stream.m3u8?url=` — fetch the playlist upstream (no `Range`), rewrite it, reply
   `application/vnd.apple.mpegurl` with a known `Content-Length` and local `Range` support.
-- `GET /segment?url=<enc>[&format=fmp4][&passthrough=true]` — fetch the segment and either dejunk (default) or pass through.
+- `GET /segment.ts?url=<enc>[&passthrough=true]` — fetch a TS segment and either dejunk (default) or pass through.
+- `GET /segment.mp4?url=<enc>` — fetch an fMP4 init/media segment and pass it through.
+- `url` is the upstream URL, **base64url-encoded without padding**; missing, undecodable or non-http(s) → 400.
+- FFmpeg judges segments by URL extension, so:
+  - endpoint paths **must** carry these extensions — its HLS demuxer (`extension_picky`, default on since the
+    CVE-2023-6602 fix) rejects segments whose path extension is not allowed or does not match the detected format;
+  - the upstream URL **must not** appear in plain text — format probing takes whatever follows the last `.` of the
+    whole URL, so a disguised `…%2Fseg1.png` in the query made FFmpeg probe TS segments as PNG images.
 
 Playlist rewriting:
 - Resolve relative URIs against the playlist URL.
-- Playlist with `#EXT-X-STREAM-INF` (master): rewrite variant URIs → `/stream?url=…`.
-- Media playlist: rewrite segment URIs → `/segment?url=…`.
+- Emit **absolute** proxy URLs (`http://127.0.0.1:<port>/…`): if mpv falls back to its own playlist parser, root-relative
+  entries become local file paths and are refused as unsafe.
+- Playlist with `#EXT-X-STREAM-INF` (master): rewrite variant URIs → `/stream.m3u8?url=…`.
+- Media playlist: rewrite segment URIs → `/segment.ts?url=…`.
   - `#EXT-X-KEY`: keep the line unchanged (the player fetches keys from the origin). METHOD ≠ NONE marks the following
     segments `passthrough=true` until a later `#EXT-X-KEY` with METHOD=NONE.
   - `#EXT-X-BYTERANGE`: mark only the **next** segment `passthrough=true`.
-  - `#EXT-X-MAP`: rewrite its `URI` → `/segment?url=…&format=fmp4`; all following segments get `format=fmp4`.
+  - `#EXT-X-MAP`: rewrite its `URI` → `/segment.mp4?url=…`; all following segments go to `/segment.mp4`.
 
 Segment responses:
 - `Content-Type: video/mp2t` (TS) or `video/mp4` (fMP4) — this also hides the fake image type/extension from the player.
@@ -107,7 +116,8 @@ Segment responses:
 - Upstream headers: forward the player's request headers (source `headers` are passed to mpv and arrive at the proxy)
   except hop-by-hop headers (`connection`, `keep-alive`, `proxy-authenticate`, `proxy-authorization`, `te`, `trailers`,
   `transfer-encoding`, `upgrade`, `host`); forward `Range`/`If-Range` only for passthrough.
-- Errors: missing/invalid `url` → 400; upstream ≥ 400 → same status; dejunk failure or network error → 502.
+- Errors: missing/invalid `url` → 400; upstream ≥ 400 → same status (logged with upstream host and path, no query);
+  dejunk failure or network error → 502.
 
 ## 12.5 Consumer 2 — HLS downloads (always dejunk)
 

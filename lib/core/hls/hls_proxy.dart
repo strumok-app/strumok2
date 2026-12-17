@@ -42,24 +42,26 @@ class HlsProxy {
 
   int get port => _server.port;
 
+  Uri get _origin => Uri(scheme: 'http', host: '127.0.0.1', port: port);
+
   /// URL to hand to the player for the upstream master (or media) playlist.
-  Uri masterUrl(Uri upstream) => Uri.parse('http://127.0.0.1:$port${hlsProxyPlaylistPath('master', upstream)}');
+  Uri masterUrl(Uri upstream) => hlsProxyPlaylistUrl(_origin, upstream, master: true);
 
   Future<void> close() => _server.close(force: true);
 
   Future<void> _handle(HttpRequest request) async {
     final response = request.response;
     try {
-      final upstream = _upstreamUrl(request.uri);
+      final upstream = hlsProxyUpstream(request.uri);
       if (upstream == null) return await _status(response, HttpStatus.badRequest);
       switch (request.uri.path) {
-        case '/master' || '/stream':
+        case hlsProxyMasterPath || hlsProxyStreamPath:
           await _playlist(request, upstream);
-        case '/segment':
-          final params = request.uri.queryParameters;
-          final fmp4 = params['format'] == 'fmp4';
-          if (fmp4 || params['passthrough'] == 'true') {
-            await _passthrough(request, upstream, fmp4: fmp4);
+        case hlsProxyFmp4SegmentPath:
+          await _passthrough(request, upstream, fmp4: true);
+        case hlsProxyTsSegmentPath:
+          if (request.uri.queryParameters['passthrough'] == 'true') {
+            await _passthrough(request, upstream, fmp4: false);
           } else {
             await _dejunked(request, upstream);
           }
@@ -74,13 +76,6 @@ class HlsProxy {
       _log.warning('Proxy request ${request.uri} failed', e);
       await _status(response, HttpStatus.badGateway);
     }
-  }
-
-  static Uri? _upstreamUrl(Uri requestUri) {
-    final url = requestUri.queryParameters['url'];
-    final uri = url == null ? null : Uri.tryParse(url);
-    if (uri == null || !uri.hasAuthority || (uri.scheme != 'http' && uri.scheme != 'https')) return null;
-    return uri;
   }
 
   Future<http.StreamedResponse> _fetch(HttpRequest request, Uri upstream, {bool forwardRange = false}) {
@@ -102,7 +97,7 @@ class HlsProxy {
     final upstreamResponse = await _fetch(request, upstream);
     if (upstreamResponse.statusCode >= 400) return _upstreamError(request.response, upstreamResponse);
     final body = await http.ByteStream(upstreamResponse.stream.timeout(httpTimeout)).toBytes();
-    final rewritten = rewriteHlsPlaylist(utf8.decode(body, allowMalformed: true), upstream);
+    final rewritten = rewriteHlsPlaylist(utf8.decode(body, allowMalformed: true), upstream, _origin);
     await _sendBytes(request, utf8.encode(rewritten), 'application/vnd.apple.mpegurl');
   }
 
@@ -234,6 +229,9 @@ class HlsProxy {
   }
 
   static Future<void> _upstreamError(HttpResponse response, http.StreamedResponse upstream) async {
+    final url = upstream.request?.url;
+    // Query strings often carry tokens; host and path are enough to tell which request failed.
+    _log.warning('Upstream ${upstream.statusCode} for ${url?.host}${url?.path}');
     unawaited(upstream.stream.listen(null).cancel());
     await _status(response, upstream.statusCode);
   }

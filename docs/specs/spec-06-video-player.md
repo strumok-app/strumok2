@@ -69,7 +69,7 @@ MUST play them through the local HLS proxy, which dejunks every clear TS segment
 proxy endpoints, playlist rewriting and response rules are specified in
 [spec-12](spec-12-hls-ts-dejunking.md) — implement them there, not in the player.
 
-Player responsibilities only: start the proxy before opening the media, pass `http://127.0.0.1:<port>/master?url=…`
+Player responsibilities only: start the proxy before opening the media, pass `http://127.0.0.1:<port>/master.m3u8?url=…`
 to media_kit together with the source headers, stop the proxy when the backend is disposed.
 
 ## 6.5 Features (all device classes unless noted)

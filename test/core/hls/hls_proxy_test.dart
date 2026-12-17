@@ -26,7 +26,9 @@ void main() {
   Future<http.Response> get(String path, {Map<String, String>? headers}) =>
       client.get(Uri.parse('http://127.0.0.1:${proxy.port}$path'), headers: headers);
 
-  String q(String path) => Uri.encodeQueryComponent(up(path).toString());
+  String enc(String url) => base64Url.encode(utf8.encode(url)).replaceAll('=', '');
+
+  String q(String path) => enc(up(path).toString());
 
   Future<void> bytes(HttpRequest r, List<int> body, {bool chunked = false}) async {
     if (chunked) {
@@ -87,11 +89,13 @@ void main() {
 
   test('binds to loopback on an ephemeral port', () {
     expect(proxy.port, isNot(16888));
-    expect(proxy.masterUrl(up('/media.m3u8')).host, '127.0.0.1');
+    final master = proxy.masterUrl(up('/media.m3u8'));
+    expect(master.host, '127.0.0.1');
+    expect(master.path, '/master.m3u8');
   });
 
   test('clean short TS is forwarded byte-identical with Content-Length', () async {
-    final r = await get('/segment?url=${q('/clean.png')}');
+    final r = await get('/segment.ts?url=${q('/clean.png')}');
     expect(r.statusCode, 200);
     expect(r.bodyBytes, tsPackets(2));
     expect(r.headers['content-length'], '${2 * 188}');
@@ -100,7 +104,7 @@ void main() {
 
   for (final path in ['/junk.png', '/junk-chunked.png']) {
     test('junk is stripped and the response is length-framed ($path)', () async {
-      final r = await get('/segment?url=${q(path)}');
+      final r = await get('/segment.ts?url=${q(path)}');
       expect(r.statusCode, 200);
       expect(r.bodyBytes, clean);
       expect(r.headers['content-length'], '${clean.length}');
@@ -109,14 +113,14 @@ void main() {
   }
 
   test('bytes=0- on a known-length segment streams as 206 over the dejunked length', () async {
-    final r = await get('/segment?url=${q('/junk.png')}', headers: {'range': 'bytes=0-'});
+    final r = await get('/segment.ts?url=${q('/junk.png')}', headers: {'range': 'bytes=0-'});
     expect(r.statusCode, 206);
     expect(r.bodyBytes, clean);
     expect(r.headers['content-range'], 'bytes 0-${clean.length - 1}/${clean.length}');
   });
 
   test('TS ranges are answered against the dejunked bytes; Range is not sent upstream', () async {
-    final r = await get('/segment?url=${q('/junk.png')}', headers: {'range': 'bytes=200-399'});
+    final r = await get('/segment.ts?url=${q('/junk.png')}', headers: {'range': 'bytes=200-399'});
     expect(r.statusCode, 206);
     expect(r.bodyBytes, clean.sublist(200, 400));
     expect(r.headers['content-range'], 'bytes 200-399/${clean.length}');
@@ -124,34 +128,34 @@ void main() {
   });
 
   test('playlists are rewritten, have a known length and serve local ranges', () async {
-    final full = await get('/master?url=${q('/media.m3u8')}');
+    final full = await get('/master.m3u8?url=${q('/media.m3u8')}');
     expect(full.statusCode, 200);
     expect(full.headers['content-type'], startsWith('application/vnd.apple.mpegurl'));
     expect(full.headers['content-length'], '${full.bodyBytes.length}');
-    expect(full.body, contains('/segment?url=${q('/junk.png')}'));
+    expect(full.body, contains('http://127.0.0.1:${proxy.port}/segment.ts?url=${q('/junk.png')}'));
 
-    final fromStart = await get('/stream?url=${q('/media.m3u8')}', headers: {'range': 'bytes=0-'});
+    final fromStart = await get('/stream.m3u8?url=${q('/media.m3u8')}', headers: {'range': 'bytes=0-'});
     expect(fromStart.statusCode, 206);
     expect(fromStart.bodyBytes, full.bodyBytes);
 
-    final mid = await get('/stream?url=${q('/media.m3u8')}', headers: {'range': 'bytes=1-6'});
+    final mid = await get('/stream.m3u8?url=${q('/media.m3u8')}', headers: {'range': 'bytes=1-6'});
     expect(mid.statusCode, 206);
     expect(mid.body, full.body.substring(1, 7));
     expect(mid.headers['content-range'], 'bytes 1-6/${full.bodyBytes.length}');
 
-    final beyond = await get('/stream?url=${q('/media.m3u8')}', headers: {'range': 'bytes=100000-'});
+    final beyond = await get('/stream.m3u8?url=${q('/media.m3u8')}', headers: {'range': 'bytes=100000-'});
     expect(beyond.statusCode, 416);
   });
 
   test('encrypted (passthrough) segments are not dejunked', () async {
-    final r = await get('/segment?url=${q('/junk.png')}&passthrough=true');
+    final r = await get('/segment.ts?url=${q('/junk.png')}&passthrough=true');
     expect(r.statusCode, 200);
     expect(r.bodyBytes, junked);
     expect(r.headers['content-type'], 'video/mp2t');
   });
 
   test('EXT-X-BYTERANGE requests forward Range to the origin', () async {
-    final r = await get('/segment?url=${q('/ranged.ts')}&passthrough=true', headers: {'range': 'bytes=10-19'});
+    final r = await get('/segment.ts?url=${q('/ranged.ts')}&passthrough=true', headers: {'range': 'bytes=10-19'});
     expect(requests['/ranged.ts']!.value('range'), 'bytes=10-19');
     expect(r.statusCode, 206);
     expect(r.bodyBytes, junked.sublist(10, 20));
@@ -160,7 +164,7 @@ void main() {
   });
 
   test('fMP4 init and media pass through unchanged', () async {
-    final r = await get('/segment?url=${q('/init.mp4')}&format=fmp4');
+    final r = await get('/segment.mp4?url=${q('/init.mp4')}');
     expect(r.statusCode, 200);
     expect(r.bodyBytes, fmp4);
     expect(r.headers['content-type'], 'video/mp4');
@@ -168,7 +172,7 @@ void main() {
 
   test('forwards request headers except hop-by-hop ones', () async {
     await get(
-      '/segment?url=${q('/clean.png')}',
+      '/segment.ts?url=${q('/clean.png')}',
       headers: {'referer': 'https://site.example/', 'x-custom': '1', 'proxy-authorization': 'secret'},
     );
     final seen = requests['/clean.png']!;
@@ -178,12 +182,13 @@ void main() {
     expect(seen.value('host'), '127.0.0.1:${upstream.port}');
   });
 
-  test('errors: bad url 400, upstream status forwarded, no sync 502, unknown path 404', () async {
-    expect((await get('/segment')).statusCode, 400);
-    expect((await get('/segment?url=ftp%3A%2F%2Fx')).statusCode, 400);
-    expect((await get('/segment?url=${q('/missing')}')).statusCode, 404);
-    expect((await get('/master?url=${q('/missing')}')).statusCode, 404);
-    expect((await get('/segment?url=${q('/nosync.png')}')).statusCode, 502);
+  test('errors: bad or unencoded url 400, upstream status forwarded, no sync 502, unknown path 404', () async {
+    expect((await get('/segment.ts')).statusCode, 400);
+    expect((await get('/segment.ts?url=${enc('ftp://x')}')).statusCode, 400);
+    expect((await get('/segment.ts?url=${Uri.encodeQueryComponent(up('/clean.png').toString())}')).statusCode, 400);
+    expect((await get('/segment.ts?url=${q('/missing')}')).statusCode, 404);
+    expect((await get('/master.m3u8?url=${q('/missing')}')).statusCode, 404);
+    expect((await get('/segment.ts?url=${q('/nosync.png')}')).statusCode, 502);
     expect((await get('/other?url=${q('/clean.png')}')).statusCode, 404);
   });
 }

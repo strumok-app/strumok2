@@ -344,6 +344,8 @@ class MediaKitVideoBackend implements VideoBackend {
   }
 
   void _onLog(PlayerLog log) {
+    // FFmpeg demuxer errors (e.g. HLS segment rejections) never reach media_kit's `error` stream.
+    _log.fine('mpv log [${log.prefix}] ${log.level}: ${log.text.trim()}');
     final upscaler = _upscaler;
     if (upscaler == null || !isShaderFailureLog(log.prefix, log.level, log.text)) return;
     _log.warning('Upscaler ${upscaler.id} failed: [${log.prefix}] ${log.text}');
