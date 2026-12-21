@@ -40,14 +40,20 @@ void main() {
     return created;
   }
 
-  Future<void> setUpWith(List<FakeMediaItem> items, {CollectionItem? item, double? volume, http.Client? client}) async {
+  Future<void> setUpWith(
+    List<FakeMediaItem> items, {
+    CollectionItem? item,
+    double? volume,
+    AppPreferences? prefs,
+    http.Client? client,
+  }) async {
     backends = [];
     final details = FakeDetails('alpha', 'm1', title: 'Movie', loadItems: () async => items);
     final supplier = FakeSupplier('alpha', details: {'m1': details});
     c = ProviderContainer(
       overrides: await testOverrides(
         bundle: SupplierBundleReady(FakeBundle([supplier]), bundleInfo('4.0.0')),
-        prefs: await createTestPreferences({AppPreferences.volume: ?volume}),
+        prefs: prefs ?? await createTestPreferences({AppPreferences.volume: ?volume}),
         videoBackend: createBackend,
         client: client,
       ),
