@@ -203,7 +203,10 @@ class PlayerController extends _$PlayerController {
     if (session == null || session.subtitles.isEmpty) return;
     if (session.subtitleIndex != null) return selectSubtitles(null);
     final last = session.subtitles.indexWhere((s) => s.description == _lastSubtitleName);
-    await selectSubtitles(last < 0 ? 0 : last);
+    final language = ref.read(appLocaleProvider).languageCode;
+    final languageMatch = session.subtitles.indexWhere((s) => s.language?.name == language);
+    final preferred = last >= 0 ? last : languageMatch;
+    await selectSubtitles(preferred >= 0 ? preferred : 0);
   }
 
   /// Positive shows subtitles later.

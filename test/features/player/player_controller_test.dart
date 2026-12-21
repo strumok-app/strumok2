@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:content_suppliers_api/content_suppliers_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -39,14 +40,20 @@ void main() {
     return created;
   }
 
-  Future<void> setUpWith(List<FakeMediaItem> items, {CollectionItem? item, double? volume, http.Client? client}) async {
+  Future<void> setUpWith(
+    List<FakeMediaItem> items, {
+    CollectionItem? item,
+    double? volume,
+    AppPreferences? prefs,
+    http.Client? client,
+  }) async {
     backends = [];
     final details = FakeDetails('alpha', 'm1', title: 'Movie', loadItems: () async => items);
     final supplier = FakeSupplier('alpha', details: {'m1': details});
     c = ProviderContainer(
       overrides: await testOverrides(
         bundle: SupplierBundleReady(FakeBundle([supplier]), bundleInfo('4.0.0')),
-        prefs: await createTestPreferences({AppPreferences.volume: ?volume}),
+        prefs: prefs ?? await createTestPreferences({AppPreferences.volume: ?volume}),
         videoBackend: createBackend,
         client: client,
       ),
@@ -334,6 +341,10 @@ void main() {
       await controller.selectSubtitles(1);
       expect(stored()!.currentSubtitleName, 'EN');
 
+      await controller.toggleSubtitles();
+      await controller.toggleSubtitles();
+      expect(c.read(playerControllerProvider)!.subtitleIndex, 1);
+
       await controller.next();
       await pumpEventQueue();
       expect(c.read(playerControllerProvider)!.subtitleIndex, 1);
@@ -343,6 +354,55 @@ void main() {
 
       await controller.selectSubtitles(null);
       expect(stored()!.currentSubtitleName, isNull);
+    });
+
+    test('enabling subtitles prefers the app language when the remembered subtitle is unavailable', () async {
+      await setUpWith(
+        [
+          FakeMediaItem(
+            0,
+            'Episode 1',
+            sourceList: [
+              FakeVideoSource('A'),
+              FakeSubtitleSource('UA', language: ContentLanguage.uk),
+              FakeSubtitleSource('EN', language: ContentLanguage.en),
+            ],
+          ),
+        ],
+        item: inCollection.copyWith(currentItem: 0, currentSubtitleName: 'Missing'),
+        client: client,
+        prefs: await createTestPreferences({AppPreferences.userLanguage: 'en'}),
+      );
+      await controller.open('alpha', 'm1');
+
+      await controller.toggleSubtitles();
+
+      expect(c.read(playerControllerProvider)!.subtitleIndex, 1);
+      expect(c.read(playerControllerProvider)!.subtitle!.description, 'EN');
+    });
+
+    test('enabling subtitles falls back to the first source when no language matches', () async {
+      await setUpWith(
+        [
+          FakeMediaItem(
+            0,
+            'Episode 1',
+            sourceList: [
+              FakeVideoSource('A'),
+              FakeSubtitleSource('EN', language: ContentLanguage.en),
+              FakeSubtitleSource('Unknown'),
+            ],
+          ),
+        ],
+        item: inCollection.copyWith(currentItem: 0, currentSubtitleName: 'Missing'),
+        client: client,
+      );
+      await controller.open('alpha', 'm1');
+
+      await controller.toggleSubtitles();
+
+      expect(c.read(playerControllerProvider)!.subtitleIndex, 0);
+      expect(c.read(playerControllerProvider)!.subtitle!.description, 'EN');
     });
 
     test('a failed load is flagged; parsed tracks are cached per item', () async {
