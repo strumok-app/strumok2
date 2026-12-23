@@ -75,7 +75,11 @@ class PlayerController extends _$PlayerController {
   /// re-merges it with live synced data. Only touched after [open] has seeded it (guarded by [_playingNumber]).
   late CollectionItem _base;
   Duration _lastProgressCheck = Duration.zero;
+
+  /// Where a reload or source switch continues: the requested start until the opened file reports a position
+  /// ([_positionKnown]), since it reads zero while loading or after failing to load.
   Duration _resumeAt = Duration.zero;
+  bool _positionKnown = false;
 
   /// Resolved link of the source last handed to the backend, for error logs.
   Uri? _link;
@@ -180,7 +184,7 @@ class PlayerController extends _$PlayerController {
   Future<void> selectSource(int index) async {
     final session = state;
     if (session == null || index < 0 || index >= session.sources.length) return;
-    final position = status.value.position;
+    final position = _resumeAt;
     await _saveProgress();
     final token = ++_token;
     _playingNumber = null;
@@ -404,6 +408,7 @@ class PlayerController extends _$PlayerController {
     final session = state!;
     final source = session.source!;
     _resumeAt = start;
+    _positionKnown = false;
     _link = null;
 
     final what = _describeItem(session);
@@ -487,7 +492,8 @@ class PlayerController extends _$PlayerController {
     if (status == null) return;
     _refreshSubtitleLines();
     if (_playingNumber == null) return;
-    _resumeAt = status.position;
+    _positionKnown = _positionKnown || status.position > Duration.zero;
+    if (_positionKnown) _resumeAt = status.position;
     if (!status.playing || (status.position - _lastProgressCheck).abs() >= _progressInterval) {
       _lastProgressCheck = status.position;
       unawaited(_saveProgress());

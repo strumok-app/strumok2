@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:content_suppliers_api/content_suppliers_api.dart';
@@ -26,6 +27,15 @@ FakeMediaItem episode(int n, {bool withSources = true}) => FakeMediaItem(
         ]
       : const [],
 );
+
+class PendingVideoSource extends FakeVideoSource {
+  final Future<Uri> pending;
+
+  PendingVideoSource(super.description, this.pending);
+
+  @override
+  Future<Uri> get link => pending;
+}
 
 void main() {
   late List<FakeVideoBackend> backends;
@@ -177,6 +187,29 @@ void main() {
     expect(backend.opened.last.link.toString(), 'https://a.example/1.m3u8');
     expect(backend.opened.last.start, const Duration(seconds: 420));
     expect(stored()!.currentSourceName, 'A');
+  });
+
+  test('changing source while loading or after a failed load keeps the position', () async {
+    final link = Completer<Uri>();
+    await setUpWith([
+      FakeMediaItem(0, 'Episode 1', sourceList: [PendingVideoSource('A', link.future), FakeVideoSource('B')]),
+    ], item: inCollection.copyWith(currentItem: 0, positions: {0: const MediaItemPosition(position: 300)}));
+    await controller.open('alpha', 'm1');
+
+    // The real backend reads zero until the file is loaded.
+    backend.emit(position: Duration.zero, playing: true);
+    final pending = controller.selectSource(0);
+    await pumpEventQueue();
+    // Source A is still resolving its link.
+    await controller.selectSource(1);
+    link.complete(Uri.parse('https://a.example/late.m3u8'));
+    await pending;
+    expect(backend.opened.map((r) => r.start.inSeconds), [300, 300]);
+
+    backend.emit(position: Duration.zero, playing: false);
+    backend.fail('403 Forbidden');
+    await controller.selectSource(0);
+    expect(backend.opened.last.start, const Duration(seconds: 300));
   });
 
   test('switching items stops the previous video before opening the next one', () async {
