@@ -2,10 +2,13 @@ import 'package:content_suppliers_api/content_suppliers_api.dart';
 import 'package:logging/logging.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../core/localization.dart';
+import '../../../core/logging/media_log.dart';
 import '../../collection/domain/collection_item.dart';
 import '../../collection/domain/progress.dart';
 import '../../collection/presentation/collection_providers.dart';
 import '../../details/presentation/details_providers.dart';
+import '../../downloads/presentation/downloads_providers.dart';
 import '../domain/manga_reader_state.dart';
 
 part 'manga_reader_controller.g.dart';
@@ -33,6 +36,8 @@ class MangaReaderController extends _$MangaReaderController {
     final token = ++_token;
     _requestedItem = item;
     state = MangaReaderState(supplier: supplier, id: id, generation: state.generation);
+    final request = '${describeContent(supplier, id)} item=${item ?? 'remembered'}';
+    _log.info('Opening manga: $request');
     try {
       final details = await ref.read(contentDetailsProvider(supplier, id).future);
       final items = await ref.read(mediaItemsProvider(supplier, id).future);
@@ -43,6 +48,7 @@ class MangaReaderController extends _$MangaReaderController {
       _untracked = null;
       state = state.copyWith(title: details.title, items: items);
       if (items.isEmpty) {
+        _log.warning('No chapters: ${describeContent(supplier, id, details.title)}');
         state = state.copyWith(loading: false, failure: MangaReaderFailure.noPages);
         return;
       }
@@ -50,7 +56,7 @@ class MangaReaderController extends _$MangaReaderController {
       final index = itemIndexOfNumber(items, item ?? stored?.currentItem ?? 0) ?? 0;
       await _openItem(token, index, restartCompleted: item != null);
     } catch (e, st) {
-      _fail(token, e, st);
+      _fail(token, 'Failed to load title: $request', e, st);
     }
   }
 
@@ -109,6 +115,26 @@ class MangaReaderController extends _$MangaReaderController {
     );
   }
 
+  /// The image of [page] could not be loaded (spec-07: the page offers Retry).
+  void reportPageFailure(String page, Object error, StackTrace? stackTrace) {
+    final source = state.source;
+    _log.warning(
+      [
+        'Page ${state.pages.indexOf(page) + 1}/${state.pages.length} failed to load: ${_describeChapter()}',
+        if (source != null) describeSource(source),
+        'url=$page',
+      ].join(', '),
+      error,
+      stackTrace,
+    );
+  }
+
+  String _describeChapter() {
+    final content = describeContent(supplier, id, state.title);
+    final item = state.item;
+    return item == null ? content : '$content ${describeItem(item, index: state.itemIndex, count: state.items.length)}';
+  }
+
   bool _isCurrent(int token) => ref.mounted && token == _token;
 
   /// [refresh] reloads translations and pages instead of using the cached ones; [page] overrides the start page and
@@ -134,20 +160,29 @@ class MangaReaderController extends _$MangaReaderController {
       loading: true,
       clearFailure: true,
     );
-    final number = state.items[index].number;
+    final item = state.items[index];
+    final number = item.number;
+    final what = _describeChapter();
+    _log.info('Loading chapter${refresh ? ' (refresh)' : ''}: $what');
     await _updateItem((item) => item.copyWith(currentItem: number));
     try {
-      final item = state.items[index];
       final all = await (refresh ? item.refreshSources() : item.sources);
       if (!_isCurrent(token)) return;
       final sources = all.whereType<MangaMediaItemSource>().toList();
       if (sources.isEmpty) {
+        _log.warning('No translations: $what, got ${describeSourceNames(all)}');
         state = state.copyWith(loading: false, failure: MangaReaderFailure.noPages);
         return;
       }
+      _log.info('Translations loaded: $what, ${describeSourceNames(sources)}');
       state = state.copyWith(
         sources: sources,
-        sourceIndex: chooseMangaSource(sources, preferredSource ?? _latest?.currentSourceName),
+        sourceIndex: chooseMangaSource(
+          sources,
+          preferredSource ?? _latest?.currentSourceName,
+          languages: {ref.read(appLocaleProvider).languageCode, 'en'},
+          isDownloaded: isLocalSource,
+        ),
       );
       final remembered = _latest?.positions[number];
       await _loadPages(
@@ -158,15 +193,19 @@ class MangaReaderController extends _$MangaReaderController {
         refresh: refresh,
       );
     } catch (e, st) {
-      _fail(token, e, st);
+      _fail(token, 'Failed to load translations: $what', e, st);
     }
   }
 
   Future<void> _loadPages(int token, int Function(int count) startPage, {bool refresh = false}) async {
+    var what = _describeChapter();
     try {
       final source = state.source!;
+      what = '$what, ${describeSource(source)}';
+      _log.info('Opening translation: $what');
       final pages = await (refresh ? source.refreshPages() : source.allPages);
       if (!_isCurrent(token)) return;
+      _log.info('Loaded ${pages.length} pages: $what');
       if (pages.isEmpty) {
         state = state.copyWith(loading: false, failure: MangaReaderFailure.noPages);
         return;
@@ -178,12 +217,12 @@ class MangaReaderController extends _$MangaReaderController {
         loading: false,
       );
     } catch (e, st) {
-      _fail(token, e, st);
+      _fail(token, 'Failed to load pages: $what', e, st);
     }
   }
 
-  void _fail(int token, Object error, StackTrace stackTrace) {
-    _log.warning('Reader load failed', error, stackTrace);
+  void _fail(int token, String message, Object error, StackTrace stackTrace) {
+    _log.warning(message, error, stackTrace);
     if (_isCurrent(token)) state = state.copyWith(loading: false, failure: MangaReaderFailure.loadFailed);
   }
 

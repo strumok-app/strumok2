@@ -1,3 +1,4 @@
+import 'package:content_suppliers_api/content_suppliers_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strumok/core/storage/app_preferences.dart';
 import 'package:strumok/features/collection/domain/collection_item.dart';
@@ -41,6 +42,20 @@ void main() {
     expect(chooseMangaSource(sources, 'EN'), 1);
     expect(chooseMangaSource(sources, 'JP'), 0);
     expect(chooseMangaSource(sources, null), 0);
+  });
+
+  test('chooseMangaSource falls back to a downloaded translation, then by language priority', () {
+    final sources = [
+      FakeMangaSource('Unknown'),
+      FakeMangaSource('English', language: ContentLanguage.en),
+      FakeMangaSource('Ukrainian', language: ContentLanguage.uk),
+    ];
+    const languages = ['uk', 'en'];
+    expect(chooseMangaSource(sources, 'gone', languages: languages), 2);
+    expect(chooseMangaSource(sources.sublist(0, 2), null, languages: languages), 1);
+    expect(chooseMangaSource(sources.sublist(0, 1), null, languages: languages), 0);
+    expect(chooseMangaSource(sources, 'English', languages: languages), 1, reason: 'remembered beats language');
+    expect(chooseMangaSource(sources, null, languages: languages, isDownloaded: (s) => s.description == 'Unknown'), 0);
   });
 
   test('preloadPages covers ±2 within the chapter', () {

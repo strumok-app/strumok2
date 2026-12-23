@@ -61,9 +61,12 @@ class MediaDownloadRunner implements DownloadTaskRunner {
     var reResolved = false;
     for (var attempt = 0; ;) {
       _checkCanceled(cancelToken);
+      var source = 'source not resolved';
       try {
         final resolved = await resolver.resolve(request);
         _checkCanceled(cancelToken);
+        source = _describeResolved(resolved);
+        _log.info('${request.id}: downloading, $source');
         return await _download(request, resolved, onProgress, cancelToken);
       } on DownloadCanceledException {
         rethrow;
@@ -71,17 +74,26 @@ class MediaDownloadRunner implements DownloadTaskRunner {
         _checkCanceled(cancelToken);
         final failure = classifyDownloadError(e);
         if (failure == DownloadFailure.unavailable && e is HttpStatusException && !reResolved) {
-          _log.info('${request.id}: HTTP ${e.statusCode}, resolving the source again');
+          _log.info('${request.id}: HTTP ${e.statusCode}, resolving the source again, $source');
           reResolved = true;
           continue;
         }
-        if (failure != DownloadFailure.network || attempt >= retries) rethrow;
-        _log.info('${request.id}: attempt ${attempt + 1} failed, retrying', e);
+        if (failure != DownloadFailure.network || attempt >= retries) {
+          _log.warning('${request.id}: giving up, $source', e);
+          rethrow;
+        }
+        _log.info('${request.id}: attempt ${attempt + 1} failed, retrying, $source', e);
         await Future.any([Future<void>.delayed(backoff(attempt)), cancelToken.whenCanceled]);
         attempt++;
       }
     }
   }
+
+  static String _describeResolved(ResolvedDownload resolved) => switch (resolved) {
+    ResolvedVideo(:final video) => 'source="${video.description}" headers=${video.headers} url=${video.link}',
+    ResolvedManga(:final description, :final headers, :final pages) =>
+      'source="$description" headers=$headers pages=${pages.length}',
+  };
 
   Future<void> _download(
     DownloadRequest request,
@@ -205,7 +217,11 @@ class MediaDownloadRunner implements DownloadTaskRunner {
     } on DownloadCanceledException {
       rethrow;
     } catch (e) {
-      _log.warning('Subtitles ${subtitle.description} failed to download', e);
+      _log.warning(
+        'Subtitles failed to download to $itemDir: source="${subtitle.description}" headers=${subtitle.headers} '
+        'url=${subtitle.link}',
+        e,
+      );
     }
   }
 
@@ -233,8 +249,11 @@ class MediaDownloadRunner implements DownloadTaskRunner {
         if (!file.existsSync()) {
           try {
             await downloadToFile(client, Uri.parse(url), file, headers: manga.headers, cancelToken: cancelToken);
-          } catch (_) {
+          } catch (e) {
             failed = true;
+            if (e is! DownloadCanceledException) {
+              _log.info('Page ${index + 1}/$total failed: source="${manga.description}" url=$url', e);
+            }
             rethrow;
           }
         }

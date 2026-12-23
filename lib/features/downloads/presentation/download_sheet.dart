@@ -6,11 +6,13 @@ import 'package:content_suppliers_api/content_suppliers_api.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:logging/logging.dart';
 
 import '../../../app/widgets/refresh_sources_button.dart';
 import '../../../app/widgets/side_sheet.dart';
 import '../../../app/widgets/state_views.dart';
 import '../../../core/localization.dart';
+import '../../../core/logging/media_log.dart';
 import '../../../core/platform/device_class.dart';
 import '../../collection/presentation/collection_providers.dart';
 import '../../details/presentation/details_providers.dart';
@@ -20,6 +22,8 @@ import '../domain/download_task.dart';
 import '../domain/offline_layout.dart';
 import 'downloads_providers.dart';
 import 'widgets/download_widgets.dart';
+
+final _log = Logger('DownloadSheet');
 
 Future<void> showDownloadSheet(BuildContext context, ContentDetails details) => showSideSheet(
   context,
@@ -302,7 +306,19 @@ class _SourceListState extends ConsumerState<_SourceList> {
   /// [refresh] loads the sources again instead of using the cached ones (retry, refresh button).
   Future<List<ContentMediaItemSource>> _load({bool refresh = false}) async {
     final item = widget.items.first;
-    final sources = await (refresh ? item.refreshSources() : item.sources);
+    final List<ContentMediaItemSource> sources;
+    try {
+      sources = await (refresh ? item.refreshSources() : item.sources);
+    } catch (e, st) {
+      final details = widget.details;
+      _log.warning(
+        'Failed to load sources: ${describeContent(details.supplier, details.id, details.title)} '
+        'item=${item.number} itemTitle="${item.title}"',
+        e,
+        st,
+      );
+      rethrow;
+    }
     _subtitles = [
       for (final source in sources.whereType<SubtitleMediaItemSource>())
         if (!isLocalSource(source)) source,

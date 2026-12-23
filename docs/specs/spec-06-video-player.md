@@ -54,9 +54,11 @@ demuxer-max-back-bytes=32M
 cache-pause-wait=3
 network-timeout=30
 stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx,reconnect_delay_max=10
-demuxer-lavf-o: append each reconnect option above + seg_max_retry=10   (use `change-list ... append` to keep media_kit defaults)
+demuxer-lavf-o: append each reconnect option above + seg_max_retry=10 + http_persistent=0   (use `change-list ... append` to keep media_kit defaults)
 alang / vlang = "<userLanguage>,en"
 ```
+`http_persistent=0` is required with the reconnect options: on a kept-alive connection FFmpeg takes the end of a chunked
+response (no `Content-Length`) for a disconnect, so HLS video playlists fail to load and only audio plays.
 Only exception: `framedrop=vo` while a desktop upscaler is active ([spec-13](spec-13-video-upscaling.md) F5).
 Treat "ended" with a ~5 s tolerance near EOF, measured against the position playback actually reached: an EOF or
 stop earlier than that (e.g. mpv's `keep-open` jumping to the last frame of a stream that failed before showing any

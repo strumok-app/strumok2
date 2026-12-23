@@ -73,6 +73,22 @@ void main() {
     expect(stored(), isNull);
   });
 
+  test('a chapter without the remembered translation opens one in the app language', () async {
+    await setUpWith([
+      chapter(
+        0,
+        sources: [
+          FakeMangaSource('English', pages: pageUrls('EN', 0, 2), language: ContentLanguage.en),
+          FakeMangaSource('Ukrainian', pages: pageUrls('UA', 0, 2), language: ContentLanguage.uk),
+        ],
+      ),
+    ], item: inCollection.copyWith(currentItem: 0, currentSourceName: 'Gone'));
+    await controller.open();
+
+    expect(state().source!.description, 'Ukrainian');
+    expect(stored()!.currentSourceName, 'Gone', reason: 'an automatic pick is not remembered');
+  });
+
   test('a page change saves progress and adds the title to the collection', () async {
     await setUpWith([chapter(0), chapter(1)]);
     await controller.open(item: 1);

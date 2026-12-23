@@ -10,6 +10,9 @@ applyTo: 'lib/features/manga/**'
   language alongside its description when provided, without changing its identity. Its header **Refresh sources**
   reloads the chapter's translations and pages (bypassing the cache), staying on the same translation and page
   (clamped); the error view's Retry does the same.
+- Translation shown when a chapter opens: the remembered one (`currentSourceName`); else a downloaded one (spec-08
+  §8.4); else the first in the UI language, then in English (the player's preferred languages `{userLanguage, "en"}`);
+  else the first. An automatic pick does not change `currentSourceName`.
 - Progress: `positions[currentItem] = {position: pageIndex, length: pageCount}`; persist on page change (spec-03).
 - Modes (persisted, default `longStrip`): `longStrip` (vertical continuous scroll), `vertical` (paged, vertical),
   `leftToRight` (paged, horizontal), `rightToLeft` (paged, horizontal reversed; new, string already in ARB).

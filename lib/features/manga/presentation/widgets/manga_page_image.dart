@@ -17,6 +17,7 @@ class MangaPageConfig {
   /// Long strip: pages continue each other vertically, so only side borders are cropped.
   final bool strip;
   final ReaderPageRetries retries;
+  final void Function(String page, Object error, StackTrace? stackTrace) onError;
 
   const MangaPageConfig({
     required this.images,
@@ -24,6 +25,7 @@ class MangaPageConfig {
     required this.autoCrop,
     required this.strip,
     required this.retries,
+    required this.onError,
   });
 
   bool get cropVertical => !strip;
@@ -174,6 +176,7 @@ class _MangaPageImageState extends State<MangaPageImage> {
 
   void _onError(Object error, StackTrace? stackTrace) {
     if (!mounted) return;
+    _config.onError(widget.page, error, stackTrace);
     _config.retries._register(widget.page, _retry);
     setState(() => _error = error);
   }

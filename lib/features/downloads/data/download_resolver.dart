@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:content_suppliers_api/content_suppliers_api.dart';
 
+import '../../../core/logging/media_log.dart';
 import '../../../core/network/http_client.dart';
 import '../domain/download_task.dart';
 import 'hls_downloader.dart';
@@ -147,6 +148,9 @@ class SupplierDownloadResolver implements DownloadResolver {
       final index = sources.indexWhere((source) => language == null || source.language == language);
       if (index >= 0) return sources[index];
     }
-    throw DownloadTaskException(DownloadFailure.sourceNotFound, 'No source matching $preferred and its languages');
+    throw DownloadTaskException(
+      DownloadFailure.sourceNotFound,
+      'No source matching $preferred and its languages in ${describeSourceNames(sources)}',
+    );
   }
 }

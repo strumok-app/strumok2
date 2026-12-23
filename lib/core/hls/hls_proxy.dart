@@ -72,8 +72,14 @@ class HlsProxy {
       // The player sees a truncated body (Content-Length mismatch) and reconnects.
       _log.warning('Segment failed after headers were sent: ${e.cause}');
       await _closeQuietly(response);
-    } catch (e) {
-      _log.warning('Proxy request ${request.uri} failed', e);
+    } catch (e, st) {
+      final headers = <String, String>{};
+      request.headers.forEach((name, values) => headers[name] = values.join(', '));
+      _log.warning(
+        'Proxy request ${request.uri.path} failed: url=${hlsProxyUpstream(request.uri)} headers=$headers',
+        e,
+        st,
+      );
       await _status(response, HttpStatus.badGateway);
     }
   }
@@ -229,9 +235,8 @@ class HlsProxy {
   }
 
   static Future<void> _upstreamError(HttpResponse response, http.StreamedResponse upstream) async {
-    final url = upstream.request?.url;
-    // Query strings often carry tokens; host and path are enough to tell which request failed.
-    _log.warning('Upstream ${upstream.statusCode} for ${url?.host}${url?.path}');
+    final request = upstream.request;
+    _log.warning('Upstream ${upstream.statusCode}: url=${request?.url} headers=${request?.headers}');
     unawaited(upstream.stream.listen(null).cancel());
     await _status(response, upstream.statusCode);
   }

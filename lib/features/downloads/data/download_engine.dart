@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:logging/logging.dart';
 
+import '../../../core/logging/media_log.dart';
 import '../../../core/network/file_downloader.dart';
 import '../domain/download_queue.dart';
 import '../domain/download_task.dart';
@@ -155,7 +156,14 @@ class DownloadEngine {
       state = DownloadState.canceled;
     } catch (e, st) {
       failure = classifyDownloadError(e);
-      _log.warning('${task.id} failed (${failure.name})', e, st);
+      final request = task.request;
+      _log.warning(
+        '${task.id} failed (${failure.name}): ${describeContent(request.supplier, request.contentId, request.title)} '
+        'item=${request.itemIndex} itemTitle="${request.itemTitle}" kind=${request.kind.name} '
+        'sources=${request.sourceNames} subtitles=${request.subtitleNames}',
+        e,
+        st,
+      );
       state = DownloadState.failed;
     }
     _running.remove(task.id);

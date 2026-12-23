@@ -1,6 +1,8 @@
 import 'package:content_suppliers_api/content_suppliers_api.dart';
+import 'package:logging/logging.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../core/logging/media_log.dart';
 import '../../../core/riverpod/cache_for.dart';
 import '../../../core/storage/offline_mode.dart';
 import '../../downloads/data/local_sources.dart';
@@ -8,6 +10,8 @@ import '../../downloads/presentation/downloads_providers.dart';
 import '../../suppliers/data/supplier_registry.dart';
 
 part 'details_providers.g.dart';
+
+final _log = Logger('Details');
 
 class ContentNotFoundException implements Exception {
   final String supplier;
@@ -35,7 +39,8 @@ Future<ContentDetails> contentDetails(Ref ref, String supplier, String id) async
   try {
     final details = await ref.watch(supplierByNameProvider(supplier)).detailsById(id);
     return details ?? (throw ContentNotFoundException(supplier, id));
-  } catch (_) {
+  } catch (e, st) {
+    _log.warning('Failed to load details: ${describeContent(supplier, id)}', e, st);
     final fallback = await offline();
     if (fallback == null) rethrow;
     return fallback;
@@ -50,7 +55,13 @@ Future<List<ContentMediaItem>> mediaItems(Ref ref, String supplier, String id) a
   // The folder scan runs while the supplier loads the details and items.
   final local = ref.watch(offlineContentProvider(supplier, id).future)..ignore();
   final details = await ref.watch(contentDetailsProvider(supplier, id).future);
-  final items = await details.mediaItems;
+  final List<ContentMediaItem> items;
+  try {
+    items = await details.mediaItems;
+  } catch (e, st) {
+    _log.warning('Failed to load media items: ${describeContent(supplier, id, details.title)}', e, st);
+    rethrow;
+  }
   if (details is OfflineContentDetails) return items;
   final content = await local;
   if (content == null) return items;

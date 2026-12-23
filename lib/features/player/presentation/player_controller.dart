@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../core/localization.dart';
+import '../../../core/logging/media_log.dart';
 import '../../../core/network/http_client.dart';
 import '../../../core/platform/app_platform.dart';
 import '../../../core/storage/app_preferences.dart';
@@ -76,6 +77,9 @@ class PlayerController extends _$PlayerController {
   Duration _lastProgressCheck = Duration.zero;
   Duration _resumeAt = Duration.zero;
 
+  /// Resolved link of the source last handed to the backend, for error logs.
+  Uri? _link;
+
   @override
   PlayerSession? build() {
     ref.onDispose(() {
@@ -110,7 +114,8 @@ class PlayerController extends _$PlayerController {
   /// [item] is an item number (collection key); offline content lists only downloaded items, so numbers and list
   /// indexes differ there.
   Future<void> open(String supplier, String id, {int? item}) async {
-    _log.fine('Opening player for supplier: $supplier, id: $id, item: $item');
+    final request = '${describeContent(supplier, id)} item=${item ?? 'remembered'}';
+    _log.info('Opening video: $request');
     final current = state;
     if (current != null &&
         current.supplier == supplier &&
@@ -145,13 +150,14 @@ class PlayerController extends _$PlayerController {
               .copyWith(title: details.title, image: details.image);
       state = state!.copyWith(title: details.title, items: items);
       if (items.isEmpty) {
+        _log.warning('No media items: ${describeContent(supplier, id, details.title)}');
         state = state!.copyWith(loading: false, failure: PlayerFailure.noSources);
         return;
       }
 
       await _openItem(token, itemIndexOfNumber(items, item ?? _base.currentItem) ?? 0);
     } catch (e, st) {
-      _fail(token, PlayerFailure.loadFailed, e, st);
+      _fail(token, PlayerFailure.loadFailed, 'Failed to load title: $request', e, st);
     }
   }
 
@@ -349,18 +355,24 @@ class PlayerController extends _$PlayerController {
     );
     _clearSubtitles();
     await _stopPlayback();
-    final number = state!.items[index].number;
+    final item = state!.items[index];
+    final number = item.number;
+    final what = _describeItem(state!);
+    _log.info('Loading sources${refresh ? ' (refresh)' : ''}: $what');
     await _updateItem((item) => item.copyWith(currentItem: number));
     try {
-      final item = state!.items[index];
       final all = await (refresh ? item.refreshSources() : item.sources);
       if (!_isCurrent(token)) return;
       final sources = all.whereType<VideoMediaItemSource>().toList();
       if (sources.isEmpty) {
+        _log.warning('No video sources: $what, got ${describeSourceNames(all)}');
         state = state!.copyWith(loading: false, failure: PlayerFailure.noSources);
         return;
       }
       final subtitles = all.whereType<SubtitleMediaItemSource>().toList();
+      _log.info(
+        'Sources loaded: $what, video=${describeSourceNames(sources)} subtitles=${describeSourceNames(subtitles)}',
+      );
       final subtitleIndex = chooseSubtitles(subtitles, _latest.currentSubtitleName);
       state = state!.copyWith(
         sources: sources,
@@ -384,7 +396,7 @@ class PlayerController extends _$PlayerController {
           );
       await _openSource(token, resumeAt);
     } catch (e, st) {
-      _fail(token, PlayerFailure.loadFailed, e, st);
+      _fail(token, PlayerFailure.loadFailed, 'Failed to load sources: $what', e, st);
     }
   }
 
@@ -392,11 +404,15 @@ class PlayerController extends _$PlayerController {
     final session = state!;
     final source = session.source!;
     _resumeAt = start;
+    _link = null;
 
-    _log.fine('Opening source: $source');
+    final what = _describeItem(session);
+    Uri? link;
     try {
-      final link = await source.link;
+      link = await source.link;
       if (!_isCurrent(token)) return;
+      _link = link;
+      _log.info('Opening source: $what, ${describeSource(source, link: link)} start=$start');
       final backend = _backend ??= _createBackend();
       _mediaLoaded = true;
       await backend.open(
@@ -413,8 +429,17 @@ class PlayerController extends _$PlayerController {
       _lastProgressCheck = start;
       state = state!.copyWith(loading: false);
     } catch (e, st) {
-      _fail(token, PlayerFailure.loadFailed, e, st);
+      final message = 'Failed to open source: $what, ${describeSource(source, link: link)} start=$start';
+      _fail(token, PlayerFailure.loadFailed, message, e, st);
     }
+  }
+
+  String _describeItem(PlayerSession session) {
+    final content = describeContent(session.supplier, session.id, session.title);
+    final item = session.item;
+    return item == null
+        ? content
+        : '$content ${describeItem(item, index: session.itemIndex, count: session.items.length)}';
   }
 
   /// Stops the previous video right away when switching to another one, instead of letting it play on while the
@@ -487,7 +512,16 @@ class PlayerController extends _$PlayerController {
   }
 
   void _onPlaybackError(String message) {
-    _log.warning('Playback failed: $message');
+    final session = state;
+    final source = session?.source;
+    _log.warning(
+      [
+        'Playback failed: $message',
+        if (session != null) _describeItem(session),
+        if (source != null) describeSource(source, link: _link),
+        'position=${status.value.position} duration=${status.value.duration}',
+      ].join(', '),
+    );
     _playingNumber = null;
     if (state != null) state = state!.copyWith(loading: false, failure: PlayerFailure.playbackFailed);
   }
@@ -500,8 +534,8 @@ class PlayerController extends _$PlayerController {
     _upscalerFailures.add(upscaler);
   }
 
-  void _fail(int token, PlayerFailure failure, Object error, StackTrace stackTrace) {
-    _log.warning('Player load failed', error, stackTrace);
+  void _fail(int token, PlayerFailure failure, String message, Object error, StackTrace stackTrace) {
+    _log.warning(message, error, stackTrace);
     if (_isCurrent(token) && state != null) state = state!.copyWith(loading: false, failure: failure);
   }
 
@@ -519,8 +553,9 @@ class PlayerController extends _$PlayerController {
     if (session == null) return;
     state = session.copyWith(subtitleLoading: source != null, subtitleFailed: false);
 
-    _log.fine('Loading subtitles for source: $source');
     if (source == null) return;
+    final what = _describeItem(session);
+    _log.info('Loading subtitles: $what, ${describeSource(source)}');
     try {
       final track = await ref
           .read(subtitleRepositoryProvider)
@@ -530,10 +565,11 @@ class PlayerController extends _$PlayerController {
       if (state != null) state = state!.copyWith(subtitleLoading: false);
       _refreshSubtitleLines();
     } catch (e, st) {
-      _log.warning('Subtitles failed to load', e, st);
       if (ref.mounted && token == _subtitleToken && state != null) {
         state = state!.copyWith(subtitleLoading: false, subtitleFailed: true);
       }
+      final link = await source.link.then<Uri?>((link) => link).onError((_, _) => null);
+      _log.warning('Subtitles failed to load: $what, ${describeSource(source, link: link)}', e, st);
     }
   }
 

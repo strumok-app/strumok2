@@ -132,7 +132,7 @@ class MediaKitVideoBackend implements VideoBackend {
         if (completed) _onStopped(eof: true);
       }),
       stream.error.listen((message) {
-        _log.fine('mpv: $message');
+        _log.info('mpv: $message');
         _lastError = message;
       }),
       stream.log.listen(_onLog),
@@ -149,7 +149,9 @@ class MediaKitVideoBackend implements VideoBackend {
     }
     await _native.setProperty('stream-lavf-o', _reconnect.join(','));
     // Appended to keep media_kit's own demuxer options.
-    for (final option in [..._reconnect, 'seg_max_retry=10']) {
+    // http_persistent=0: on a kept-alive connection FFmpeg takes the end of a chunked response for a disconnect,
+    // so the reconnect options break HLS playlists and the video tracks are lost (spec-06 §6.3).
+    for (final option in [..._reconnect, 'seg_max_retry=10', 'http_persistent=0']) {
       await _native.command(['change-list', 'demuxer-lavf-o', 'append', option]);
     }
     await _native.observeProperty('idle-active', (idle) async {
@@ -258,7 +260,6 @@ class MediaKitVideoBackend implements VideoBackend {
     _update(PlaybackStatus(volume: _status.value.volume));
     // Downloaded files (spec-08 §8.4) open by path: mpv takes it verbatim, without URL decoding.
     final resource = url.scheme == 'file' ? url.toFilePath() : url.toString();
-    _log.fine('opening stream $request');
     await _player.open(Media(resource, httpHeaders: request.headers, start: request.start));
   }
 
@@ -345,7 +346,8 @@ class MediaKitVideoBackend implements VideoBackend {
 
   void _onLog(PlayerLog log) {
     // FFmpeg demuxer errors (e.g. HLS segment rejections) never reach media_kit's `error` stream.
-    _log.fine('mpv log [${log.prefix}] ${log.level}: ${log.text.trim()}');
+    // mpv is configured to report errors only, so this is kept in release logs.
+    _log.info('mpv log [${log.prefix}] ${log.level}: ${log.text.trim()}');
     final upscaler = _upscaler;
     if (upscaler == null || !isShaderFailureLog(log.prefix, log.level, log.text)) return;
     _log.warning('Upscaler ${upscaler.id} failed: [${log.prefix}] ${log.text}');

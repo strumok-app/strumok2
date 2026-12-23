@@ -256,6 +256,7 @@ class _MangaReaderPageState extends ConsumerState<MangaReaderPage> {
       autoCrop: settings.autoCrop,
       strip: settings.mode == MangaReaderMode.longStrip,
       retries: _retries,
+      onError: _controller.reportPageFailure,
     );
     if (state.ready) {
       _preloader.update(config, [for (final i in preloadPages(state.page, state.pages.length)) state.pages[i]]);

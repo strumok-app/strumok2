@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:logging/logging.dart';
 import 'package:strumok/core/storage/app_preferences.dart';
 import 'package:strumok/features/collection/domain/collection_item.dart';
 import 'package:strumok/features/collection/presentation/collection_providers.dart';
@@ -145,6 +146,26 @@ void main() {
     await controller.retry();
     expect(c.read(playerControllerProvider)!.failure, isNull);
     expect(backend.opened.last.start, const Duration(seconds: 700));
+  });
+
+  test('a playback error is logged with the supplier, item and source', () async {
+    await setUpWith([episode(0)]);
+    await controller.open('alpha', 'm1');
+    final messages = <String>[];
+    final subscription = Logger.root.onRecord.listen((r) => messages.add(r.message));
+    addTearDown(subscription.cancel);
+
+    backend.fail('403 Forbidden');
+    await pumpEventQueue();
+
+    expect(
+      messages.single,
+      allOf(
+        contains('403 Forbidden'),
+        contains('supplier=alpha id=m1 title="Movie" item=0 itemTitle="Episode 1" itemPosition=1/1'),
+        contains('source="A" kind=video hlsProxy=true headers={referer: r} url=https://a.example/0.m3u8'),
+      ),
+    );
   });
 
   test('changing source keeps the position and persists currentSourceName', () async {

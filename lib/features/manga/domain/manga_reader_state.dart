@@ -6,9 +6,23 @@ import '../../collection/domain/collection_item.dart';
 
 enum MangaReaderFailure { loadFailed, noPages }
 
-/// Index of the translation named [preferred] (`currentSourceName` = description), else the first one.
-int chooseMangaSource(List<MangaMediaItemSource> sources, String? preferred) =>
-    max(0, sources.indexWhere((s) => s.description == preferred));
+/// Index of the translation to show (spec-07): the one named [preferred] (`currentSourceName` = description), else a
+/// downloaded one (spec-08 §8.4; its language is unknown), else one in the first of [languages] that has any, else the
+/// first one.
+int chooseMangaSource(
+  List<MangaMediaItemSource> sources,
+  String? preferred, {
+  Iterable<String> languages = const [],
+  bool Function(MangaMediaItemSource source)? isDownloaded,
+}) {
+  var index = sources.indexWhere((s) => s.description == preferred);
+  if (index < 0 && isDownloaded != null) index = sources.indexWhere(isDownloaded);
+  for (final language in languages) {
+    if (index >= 0) break;
+    index = sources.indexWhere((s) => s.language?.name == language);
+  }
+  return max(0, index);
+}
 
 /// Page to open a chapter at: the remembered page (clamped to the chapter), the last page with [fromEnd]
 /// (stepping back from the next chapter). A finished chapter starts over when [restartCompleted]
