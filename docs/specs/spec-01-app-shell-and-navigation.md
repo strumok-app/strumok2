@@ -60,7 +60,8 @@ bottom of the side rail.
 - Text search over titles (word-prefix match, Ukrainian/Cyrillic aware, case-insensitive).
 - Filters: status, media type (video/manga), supplier (only suppliers present in collection ∩ installed suppliers).
 - Sort inside group: `priority` desc, then `lastSeen` desc.
-- Item card: image, title, progress (episode N / total, progress bar), supplier badge.
+- Item card: image, title, progress (episode N / total, progress bar), supplier badge. No episode/chapter label while
+  only the first item has been touched (`currentItem == 0`, no other `positions`), so movies show none.
 - Each group header ends with **Pick random** (same dialog as Home) over the group's filtered items, weighted by
   priority (low 1 : normal 2 : high 4).
 - Updates live as sync events arrive (spec-03).

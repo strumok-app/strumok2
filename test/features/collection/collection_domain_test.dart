@@ -1,9 +1,12 @@
 import 'package:content_suppliers_api/content_suppliers_api.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:strumok/core/localization.dart';
 import 'package:strumok/features/collection/domain/collection_item.dart';
 import 'package:strumok/features/collection/domain/collection_query.dart';
 import 'package:strumok/features/collection/domain/merge.dart';
 import 'package:strumok/features/collection/domain/progress.dart';
+import 'package:strumok/features/collection/presentation/collection_labels.dart';
 
 CollectionItem item({
   String id = 'x',
@@ -249,5 +252,14 @@ void main() {
       ]);
       expect(continueItems([item(id: 'l'), item(id: 'c', status: CollectionStatus.complete)]).map((i) => i.id), ['l']);
     });
+  });
+
+  test('current item label is hidden while only the first item was touched', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    const p = MediaItemPosition(position: 20);
+    expect(l10n.collectionCurrentItem(item()), isNull);
+    expect(l10n.collectionCurrentItem(item(positions: {0: p})), isNull);
+    expect(l10n.collectionCurrentItem(item(positions: {0: p, 1: p})), 'Episode 1');
+    expect(l10n.collectionCurrentItem(item().copyWith(currentItem: 2)), 'Episode 3');
   });
 }

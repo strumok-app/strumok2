@@ -32,6 +32,12 @@ void main() {
     expect(groups.first.$2.map((i) => i.number), [0, 1]);
   });
 
+  test('mediaItemLabel prefixes the section when there is one', () {
+    expect(mediaItemLabel(items[2]), 'Season 2 · Episode 1');
+    expect(mediaItemLabel(const FakeMediaItem(0, 'Episode 1', section: '')), 'Episode 1');
+    expect(mediaItemLabel(const FakeMediaItem(0, 'Episode 1')), 'Episode 1');
+  });
+
   Future<(dynamic, FakeSupplier)> open(
     WidgetTester tester,
     FakeDetails details, {

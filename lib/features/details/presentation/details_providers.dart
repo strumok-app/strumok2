@@ -84,6 +84,10 @@ List<(String?, List<ContentMediaItem>)> groupBySection(List<ContentMediaItem> it
   return groups;
 }
 
+/// Item title prefixed by its section (season, volume), for the player and reader top bars.
+String mediaItemLabel(ContentMediaItem item) =>
+    [item.section, item.title].nonNulls.where((part) => part.isNotEmpty).join(' · ');
+
 /// List index of the item with [number]; null when it is not in the list (e.g. not downloaded).
 int? itemIndexOfNumber(List<ContentMediaItem> items, int number) {
   final index = items.indexWhere((i) => i.number == number);

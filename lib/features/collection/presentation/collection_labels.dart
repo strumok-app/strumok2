@@ -19,10 +19,14 @@ extension CollectionLabels on AppLocalizations {
     CollectionPriority.high => collectionPriorityHigh,
   };
 
-  /// "Episode N" / "Chapter N" for the item index (0-based).
-  String collectionCurrentItem(CollectionItem item) => item.mediaType == MediaType.video
-      ? collectionEpisode(item.currentItem + 1)
-      : collectionChapter(item.currentItem + 1);
+  /// "Episode N" / "Chapter N" for the item index (0-based). Null while only the first item has been touched, so
+  /// single-item titles (movies) get no label: the stored item doesn't know the item count.
+  String? collectionCurrentItem(CollectionItem item) {
+    if (item.currentItem == 0 && item.positions.keys.every((index) => index == 0)) return null;
+    return item.mediaType == MediaType.video
+        ? collectionEpisode(item.currentItem + 1)
+        : collectionChapter(item.currentItem + 1);
+  }
 }
 
 IconData collectionStatusIcon(CollectionStatus status) => switch (status) {

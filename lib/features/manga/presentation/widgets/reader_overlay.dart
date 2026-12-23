@@ -10,6 +10,7 @@ import '../../../../app/widgets/refresh_sources_button.dart';
 import '../../../../app/widgets/side_sheet.dart';
 import '../../../../core/localization.dart';
 import '../../../collection/presentation/collection_providers.dart';
+import '../../../details/presentation/details_providers.dart';
 import '../../../details/presentation/media_items_list.dart';
 import '../../../downloads/presentation/downloads_providers.dart';
 import '../../../downloads/presentation/widgets/download_widgets.dart';
@@ -55,7 +56,8 @@ class ReaderTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final chapter = state.item?.title;
+    final item = state.item;
+    final chapter = item == null ? null : mediaItemLabel(item);
     String tooltip(String label, String key) => tooltipWithShortcut(context, label, shortcutHints ? key : null);
     return _Bar(
       top: true,

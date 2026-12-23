@@ -10,6 +10,7 @@ import '../../../../app/widgets/refresh_sources_button.dart';
 import '../../../../app/widgets/side_sheet.dart';
 import '../../../../core/localization.dart';
 import '../../../collection/presentation/collection_providers.dart';
+import '../../../details/presentation/details_providers.dart';
 import '../../../details/presentation/media_items_list.dart';
 import '../../../downloads/presentation/downloads_providers.dart';
 import '../../../downloads/presentation/widgets/download_widgets.dart';
@@ -439,7 +440,8 @@ class PlayerTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final itemTitle = session.items.length > 1 ? session.item?.title : null;
+    final item = session.items.length > 1 ? session.item : null;
+    final itemTitle = item == null ? null : mediaItemLabel(item);
     return Padding(
       padding: padding,
       child: Row(

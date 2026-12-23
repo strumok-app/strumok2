@@ -23,5 +23,6 @@ applyTo: 'lib/features/manga/**'
   hiding the controls / leaving the reader; closing the reader restores the window.
 - Desktop keyboard (same letters as the player): `[`/`]` previous/next chapter, `P` chapter list, `S` translation,
   `,` settings, `?`/`H`/`F1` (or the top bar help button) shortcuts overlay; button tooltips name their keys.
-- Overlay controls: chapter title, page slider "N / total", chapter list, settings dialog.
+- Overlay controls: chapter title (prefixed by its `section` when present), page slider "N / total", chapter list,
+  settings dialog.
 - Offline: pages read from the downloaded `pages_<source>` folder (spec-08).
