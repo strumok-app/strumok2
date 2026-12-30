@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:content_suppliers_api/content_suppliers_api.dart';
 
 import '../../collection/domain/collection_item.dart';
+import 'play_history.dart';
 
 /// Spec-09 key `video_player_setting_start_from` (values by `.name`).
 enum StartFrom { fromRemembered, fromBeginning, fromFixedPosition }
@@ -38,6 +39,10 @@ final class PlayerSession {
   final String title;
   final List<ContentMediaItem> items;
   final int itemIndex;
+
+  /// The shuffle setting, which decides where previous and next lead.
+  final bool shuffle;
+  final PlayHistory history;
   final List<VideoMediaItemSource> sources;
   final int sourceIndex;
   final List<SubtitleMediaItemSource> subtitles;
@@ -65,6 +70,8 @@ final class PlayerSession {
     this.title = '',
     this.items = const [],
     this.itemIndex = 0,
+    this.shuffle = false,
+    this.history = const PlayHistory(),
     this.sources = const [],
     this.sourceIndex = 0,
     this.subtitles = const [],
@@ -80,8 +87,8 @@ final class PlayerSession {
   ContentMediaItem? get item => itemIndex < items.length ? items[itemIndex] : null;
   VideoMediaItemSource? get source => sourceIndex < sources.length ? sources[sourceIndex] : null;
   SubtitleMediaItemSource? get subtitle => subtitleIndex == null ? null : subtitles[subtitleIndex!];
-  bool get hasPrevious => itemIndex > 0;
-  bool get hasNext => itemIndex + 1 < items.length;
+  bool get hasPrevious => shuffle ? history.canGoBack : itemIndex > 0;
+  bool get hasNext => shuffle ? items.length > 1 : itemIndex + 1 < items.length;
 
   /// The video surface shows the current item; while loading or failed it would only show a stale frame.
   bool get showsVideo => !loading && failure == null;
@@ -90,6 +97,8 @@ final class PlayerSession {
     String? title,
     List<ContentMediaItem>? items,
     int? itemIndex,
+    bool? shuffle,
+    PlayHistory? history,
     List<VideoMediaItemSource>? sources,
     int? sourceIndex,
     List<SubtitleMediaItemSource>? subtitles,
@@ -108,6 +117,8 @@ final class PlayerSession {
     title: title ?? this.title,
     items: items ?? this.items,
     itemIndex: itemIndex ?? this.itemIndex,
+    shuffle: shuffle ?? this.shuffle,
+    history: history ?? this.history,
     sources: sources ?? this.sources,
     sourceIndex: sourceIndex ?? this.sourceIndex,
     subtitles: subtitles ?? this.subtitles,

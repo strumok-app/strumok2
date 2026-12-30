@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/foundation.dart';
 
 import 'equalizer.dart';
@@ -99,15 +97,6 @@ final class PlayerPreferences {
   );
 
   EqualizerPreset? get equalizerPreset => EqualizerPreset.of(equalizer);
-}
-
-/// The item "next" plays: a random other item when shuffling, otherwise the following one; null at the end.
-int? nextItemIndex(int current, int count, {bool shuffle = false, Random? random}) {
-  if (shuffle && count > 1) {
-    final pick = (random ?? Random()).nextInt(count - 1);
-    return pick >= current ? pick + 1 : pick;
-  }
-  return current + 1 < count ? current + 1 : null;
 }
 
 /// Playback speeds offered by the player (spec-06 §6.5: 0.5–2.0).

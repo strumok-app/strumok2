@@ -31,6 +31,7 @@ Overlays: FloatingPlayer (in-app mini player), PiP (Android native / desktop com
    (= `description`), fallback to first. No video → error "no sources".
 3. Start position (setting "start from"): `fromBeginning` → 0; `fromRemembered` → stored position;
    `fromFixedPosition` → configured seconds. If `length > 0` and `start > length − 60` → `start −= 60`. Clamp ≥ 0.
+   With shuffle on the setting is ignored: every item starts at 0 (retry and source switch still keep the position).
 4. Init backend with `link`, `headers`, `start`, preferred languages `{userLanguage, "en"}`, `hlsProxy`.
 5. Apply persisted volume, equalizer, current playback speed.
 6. On error: show error with **Retry** and **Change source**; retry reloads the item's sources (bypassing the cache,
@@ -111,8 +112,12 @@ to media_kit together with the source headers, stop the proxy when the backend i
   "Reduce loud sounds" → `acompressor=threshold=-18dB:ratio=3:attack=20:release=250:makeup=2`, then
   "Volume normalization" → `dynaudnorm=f=150:g=15`.
 - Settings: shuffle mode; on-end action (`playNext` default / `playAgain` / `doNothing`); start-from
-  (`fromRemembered` default / `fromBeginning` / `fromFixedPosition` + seconds, 10 s steps). Shuffle applies to
-  the automatic advance at the end (`playNext`): a random other item; the Next button stays sequential.
+  (`fromRemembered` default / `fromBeginning` / `fromFixedPosition` + seconds, 10 s steps).
+- Shuffle: the session keeps a play history of every opened item (shuffle on or off) and the position in it; it
+  is dropped with the session. With shuffle on, Previous/Next (buttons, keys, PiP) and `playNext` walk that
+  history; at its end Next picks a random item not played yet. Once all were played the history starts over from
+  the current item. Picking from the item list records the item right after the current entry. With shuffle off
+  they follow the item order.
 - Upscaling with mpv GLSL shaders (desktop only, off by default) — specified in
   [spec-13](spec-13-video-upscaling.md); the §6.3 properties stay unchanged.
 - Volume persisted (0–100, default 100). Keep screen awake while playing.

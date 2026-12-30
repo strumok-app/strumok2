@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:content_suppliers_api/content_suppliers_api.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -20,6 +22,7 @@ import '../data/shader_store.dart';
 import '../data/subtitle_repository.dart';
 import '../data/video_backend.dart';
 import '../domain/equalizer.dart';
+import '../domain/play_history.dart';
 import '../domain/player_preferences.dart';
 import '../domain/player_session.dart';
 import '../domain/subtitles.dart';
@@ -57,6 +60,7 @@ class PlayerController extends _$PlayerController {
   /// Incremented by every load; async steps of an older load stop when it changed (spec-06 §6.2.7).
   int _token = 0;
   double _speed = 1;
+  final _random = Random();
 
   /// Volume restored by the mute toggle.
   double _volumeBeforeMute = 100;
@@ -89,6 +93,10 @@ class PlayerController extends _$PlayerController {
     ref.onDispose(() {
       unawaited(_disposeBackend());
       unawaited(_upscalerFailures.close());
+    });
+    // Listened, not watched: rebuilding would drop the session.
+    ref.listen(playerSettingsProvider.select((s) => s.shuffle), (_, shuffle) {
+      state = state?.copyWith(shuffle: shuffle);
     });
     return null;
   }
@@ -133,7 +141,7 @@ class PlayerController extends _$PlayerController {
     await _saveProgress();
     final token = ++_token;
     _playingNumber = null;
-    state = PlayerSession(supplier: supplier, id: id, speed: _speed);
+    state = PlayerSession(supplier: supplier, id: id, speed: _speed, shuffle: ref.read(playerSettingsProvider).shuffle);
     _clearSubtitles();
     await _stopPlayback();
     try {
@@ -159,7 +167,9 @@ class PlayerController extends _$PlayerController {
         return;
       }
 
-      await _openItem(token, itemIndexOfNumber(items, item ?? _base.currentItem) ?? 0);
+      final index = itemIndexOfNumber(items, item ?? _base.currentItem) ?? 0;
+      state = state!.copyWith(history: state!.history.visit(index));
+      await _openItem(token, index);
     } catch (e, st) {
       _fail(token, PlayerFailure.loadFailed, 'Failed to load title: $request', e, st);
     }
@@ -168,16 +178,29 @@ class PlayerController extends _$PlayerController {
   Future<void> selectItem(int index) async {
     final session = state;
     if (session == null || index < 0 || index >= session.items.length) return;
-    await _saveProgress();
-    await _openItem(++_token, index);
+    await _switchTo(session.history.visit(index));
   }
 
+  /// With shuffle, previous and next walk the play history instead of the item list.
   Future<void> next() async {
-    if (state?.hasNext ?? false) await selectItem(state!.itemIndex + 1);
+    final session = state;
+    if (session == null || !session.hasNext) return;
+    if (!session.shuffle) return selectItem(session.itemIndex + 1);
+    await _switchTo(session.history.advance(session.items.length, _random));
   }
 
   Future<void> previous() async {
-    if (state?.hasPrevious ?? false) await selectItem(state!.itemIndex - 1);
+    final session = state;
+    if (session == null || !session.hasPrevious) return;
+    if (!session.shuffle) return selectItem(session.itemIndex - 1);
+    await _switchTo(session.history.back());
+  }
+
+  Future<void> _switchTo(PlayHistory history) async {
+    // Before the await, so that a quick second press continues from here.
+    state = state!.copyWith(history: history);
+    await _saveProgress();
+    await _openItem(++_token, history.current);
   }
 
   /// Switches the server, keeping the playback position.
@@ -393,7 +416,7 @@ class PlayerController extends _$PlayerController {
           start ??
           Duration(
             seconds: startPosition(
-              settings.startFrom,
+              settings.shuffle ? StartFrom.fromBeginning : settings.startFrom,
               remembered: _latest.positions[number],
               fixedSeconds: settings.fixedPosition,
             ),
@@ -500,16 +523,13 @@ class PlayerController extends _$PlayerController {
     }
   }
 
-  /// Spec-06 §6.5 on-end action; shuffle picks the next item at random.
+  /// Spec-06 §6.5 on-end action.
   Future<void> _onEnded() async {
     await _saveProgress();
-    final session = state;
-    if (session == null) return;
-    final settings = ref.read(playerSettingsProvider);
-    switch (settings.endAction) {
+    if (state == null) return;
+    switch (ref.read(playerSettingsProvider).endAction) {
       case EndAction.playNext:
-        final next = nextItemIndex(session.itemIndex, session.items.length, shuffle: settings.shuffle);
-        if (next != null) await selectItem(next);
+        await next();
       case EndAction.playAgain:
         await _openSource(++_token, Duration.zero);
       case EndAction.doNothing:

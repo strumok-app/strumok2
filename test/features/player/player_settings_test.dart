@@ -6,6 +6,7 @@ import 'package:strumok/core/storage/app_preferences.dart';
 import 'package:strumok/features/collection/domain/collection_item.dart';
 import 'package:strumok/features/collection/presentation/collection_providers.dart';
 import 'package:strumok/features/player/domain/equalizer.dart';
+import 'package:strumok/features/player/domain/play_history.dart';
 import 'package:strumok/features/player/domain/player_preferences.dart';
 import 'package:strumok/features/player/domain/player_session.dart';
 import 'package:strumok/features/player/domain/upscaling.dart';
@@ -42,17 +43,34 @@ void main() {
     });
   });
 
-  group('nextItemIndex', () {
-    test('in order: the following item, none after the last', () {
-      expect(nextItemIndex(0, 3), 1);
-      expect(nextItemIndex(2, 3), isNull);
+  group('PlayHistory', () {
+    PlayHistory visitAll(List<int> indexes) => indexes.fold(const PlayHistory(), (h, i) => h.visit(i));
+
+    test('a visit goes right after the current entry and keeps what follows', () {
+      final history = visitAll([2, 4, 0]).back().visit(3);
+      expect(history.entries, [2, 4, 3, 0]);
+      expect(history.current, 3);
+      expect(history.visit(3), same(history), reason: 'the current item again');
+      expect(history.back().visit(3).entries, [2, 4, 3, 0], reason: 'the next entry is not duplicated');
     });
 
-    test('shuffle: any other item, never the current one', () {
-      final random = Random(1);
-      final picks = {for (var i = 0; i < 100; i++) nextItemIndex(2, 5, shuffle: true, random: random)};
-      expect(picks, {0, 1, 3, 4});
-      expect(nextItemIndex(0, 1, shuffle: true), isNull, reason: 'a single item has no next');
+    test('advance walks forward first, then picks only items not played yet', () {
+      final replay = visitAll([2, 4]).back().advance(5, Random(1));
+      expect(replay.entries, [2, 4]);
+      expect(replay.current, 4);
+
+      var history = replay;
+      for (var i = 0; i < 3; i++) {
+        history = history.advance(5, Random(i));
+      }
+      expect(history.entries, hasLength(5));
+      expect(history.entries.toSet(), {0, 1, 2, 3, 4});
+    });
+
+    test('once all were played it starts over from the current item', () {
+      final history = visitAll([0, 1, 2]).advance(3, Random(1));
+      expect(history.entries, [2, anyOf(0, 1)]);
+      expect(history.cursor, 1);
     });
   });
 
@@ -172,12 +190,47 @@ void main() {
       expect(backend.opened, hasLength(opened));
     });
 
-    test('on end with shuffle: another item at random; without: the following one', () async {
-      await setUpWith(prefs: {AppPreferences.videoPlayerShuffleMode: true}, items: 2);
+    test('on end with shuffle: an item not played yet', () async {
+      await setUpWith(prefs: {AppPreferences.videoPlayerShuffleMode: true});
       await controller.open('alpha', 'm1', item: 1);
-      backend.end();
-      await pumpEventQueue();
-      expect(c.read(playerControllerProvider)!.itemIndex, 0, reason: 'the only other item');
+      final played = {1};
+      for (var i = 0; i < 2; i++) {
+        backend.end();
+        await pumpEventQueue();
+        played.add(c.read(playerControllerProvider)!.itemIndex);
+      }
+      expect(played, {0, 1, 2});
+    });
+
+    test('shuffle: previous and next follow the play history, also what was played before turning it on', () async {
+      await setUpWith();
+      int index() => c.read(playerControllerProvider)!.itemIndex;
+      await controller.open('alpha', 'm1', item: 1);
+      await controller.next();
+      expect(index(), 2);
+
+      await c.read(playerSettingsProvider.notifier).setShuffle(true);
+      expect(c.read(playerControllerProvider)!.hasNext, isTrue, reason: 'even on the last item');
+      await controller.next();
+      expect(index(), 0, reason: 'the only one not played');
+      await controller.previous();
+      expect(index(), 2);
+      await controller.previous();
+      expect(index(), 1);
+      expect(c.read(playerControllerProvider)!.hasPrevious, isFalse);
+      await controller.next();
+      expect(index(), 2);
+    });
+
+    test('shuffle starts every item from the beginning, whatever "start from" says', () async {
+      await setUpWith(prefs: {AppPreferences.videoPlayerShuffleMode: true});
+      await controller.open('alpha', 'm1', item: 0);
+      expect(backend.opened.last.start, Duration.zero, reason: 'item 0 has a remembered position');
+
+      await c.read(playerSettingsProvider.notifier).setStartFrom(StartFrom.fromFixedPosition);
+      await c.read(playerSettingsProvider.notifier).setFixedPosition(90);
+      await controller.selectItem(1);
+      expect(backend.opened.last.start, Duration.zero);
     });
 
     test('speed and equalizer reach the backend and survive item changes', () async {

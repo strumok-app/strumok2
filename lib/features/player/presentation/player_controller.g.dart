@@ -81,7 +81,7 @@ final class PlayerControllerProvider extends $NotifierProvider<PlayerController,
   }
 }
 
-String _$playerControllerHash() => r'16f7c0cbeeb8e15d2113d3aac322401ee170e946';
+String _$playerControllerHash() => r'b9e2987b9e2afdc16db4b3bb9dade4c614342a32';
 
 /// UI-agnostic player (spec-06 §6.1–6.2): loads items and sources, drives the backend, saves progress.
 /// Kept alive so the session can outlive the player route (floating player / PiP, M6).
